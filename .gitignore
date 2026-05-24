@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Секреты и окружение
+.env
+.env.*
+*.env
+
+# Скрипты запуска (локальные)
+*.sh
+*.bat
+
+# SQLite
+*.sqlite
+*.sqlite3
+*.db
+
+# JSON (данные, кэш, сессии)
+*.json
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Nginx
+nginx.conf

@@ -1,0 +1,3906 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <title>RAG Admin Panel • Production</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" />
+  <style>
+    .chat-box { scrollbar-width: thin; }
+    .message { max-width: 78%; }
+    .user-msg { background: #3b82f6; color: white; border-radius: 20px 20px 4px 20px; }
+    .bot-msg { background: #1f2937; color: #e2e8f0; border-radius: 20px 20px 20px 4px; }
+    /* Плавный скролл для всех областей */
+    * {
+    scrollbar-width: thin;
+    scrollbar-color: #52525b #18181b;
+    }
+
+    /* Config tabs */
+    .config-tab.active {
+    box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.3);
+    }
+
+    .config-tab-content {
+    animation: fadeIn 0.2s ease-out;
+    }
+
+    /* Range inputs styling */
+    input[type="range"] {
+    height: 6px;
+    border-radius: 3px;
+    background: #27272a;
+    outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #8b5cf6;
+    cursor: pointer;
+    transition: transform 0.1s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.1);
+    }
+
+    /* Number inputs */
+    input[type="number"] {
+    -moz-appearance: textfield;
+    }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+    }
+
+    /* Для Webkit (Chrome/Safari) */
+    *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+    }
+    *::-webkit-scrollbar-track {
+    background: #18181b;
+    border-radius: 4px;
+    }
+    *::-webkit-scrollbar-thumb {
+    background: #52525b;
+    border-radius: 4px;
+    }
+    *::-webkit-scrollbar-thumb:hover {
+    background: #71717a;
+    }
+
+    /* Предотвращаем "прыжки" контента при скролле */
+    html, body {
+    overflow: hidden;
+    height: 100%;
+    }
+
+    /* Анимация появления сообщений */
+    .message {
+    animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes modalIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+    }
+
+    #globalLoadingModal .modal-inner {
+    animation: modalIn 0.2s ease-out;
+    }
+
+    button:not(:disabled):active {
+    transform: scale(0.98);
+    }
+    button:disabled {
+    opacity: 0.72;
+    cursor: not-allowed;
+    }
+
+    .chat-list-header {
+    letter-spacing: 0.06em;
+    }
+
+    .chat-row {
+    transition: background 0.15s ease, border-color 0.15s ease;
+    border: 1px solid transparent;
+    }
+    .chat-row:hover {
+    background: rgba(39, 39, 42, 0.85);
+    border-color: rgba(113, 113, 122, 0.35);
+    }
+    .chat-row-active {
+    background: rgba(91, 33, 182, 0.15);
+    border-color: rgba(139, 92, 246, 0.45);
+    box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.2);
+    }
+    .chat-row-active .chat-row-title {
+    color: #e4e4e7;
+    font-weight: 600;
+    }
+
+    .chat-feedback-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    }
+    .chat-feedback-btn {
+    font-size: 0.75rem;
+    padding: 0.4rem 0.85rem;
+    border-radius: 0.65rem;
+    border: 1px solid rgb(63 63 70);
+    background: rgb(39 39 42);
+    color: rgb(161 161 170);
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .chat-feedback-btn:hover {
+    background: rgb(63 63 70);
+    color: rgb(228 228 231);
+    }
+    .chat-feedback-btn.is-like {
+    border-color: rgba(34, 197, 94, 0.55);
+    background: rgba(22, 101, 52, 0.35);
+    color: rgb(134 239 172);
+    }
+    .chat-feedback-btn.is-dislike {
+    border-color: rgba(244, 63, 94, 0.55);
+    background: rgba(127, 29, 29, 0.35);
+    color: rgb(252 165 165);
+    }
+    html[data-theme="light"] .chat-feedback-btn {
+    background: #f4f4f5;
+    border-color: #d4d4d8;
+    color: #52525b;
+    }
+    html[data-theme="light"] .chat-feedback-btn.is-like {
+    background: #dcfce7;
+    border-color: #86efac;
+    color: #166534;
+    }
+    html[data-theme="light"] .chat-feedback-btn.is-dislike {
+    background: #ffe4e6;
+    border-color: #fda4af;
+    color: #9f1239;
+    }
+
+    /* ——— Светлая тема (data-theme на <html>, значение в localStorage) ——— */
+    html[data-theme="light"] {
+    color-scheme: light;
+    scrollbar-color: #a1a1aa #f4f4f5;
+    }
+    html[data-theme="light"] *::-webkit-scrollbar-track { background: #f4f4f5; }
+    html[data-theme="light"] *::-webkit-scrollbar-thumb { background: #a1a1aa; }
+    html[data-theme="light"] *::-webkit-scrollbar-thumb:hover { background: #71717a; }
+
+    html[data-theme="light"] body {
+    background-color: #fafafa !important;
+    color: #18181b !important;
+    }
+    html[data-theme="light"] .bg-zinc-950 { background-color: #fafafa !important; }
+    html[data-theme="light"] .bg-zinc-900 { background-color: #f4f4f5 !important; }
+    html[data-theme="light"] .bg-zinc-900\/90 { background-color: rgba(244, 244, 245, 0.95) !important; }
+    html[data-theme="light"] .bg-zinc-900\/40 { background-color: rgba(244, 244, 245, 0.5) !important; }
+    html[data-theme="light"] .bg-zinc-900\/50 { background-color: rgba(244, 244, 245, 0.65) !important; }
+    html[data-theme="light"] .bg-zinc-900\/60 { background-color: rgba(244, 244, 245, 0.75) !important; }
+    html[data-theme="light"] .bg-zinc-900\/80 { background-color: rgba(244, 244, 245, 0.92) !important; }
+    html[data-theme="light"] .bg-zinc-800 { background-color: #e4e4e7 !important; }
+    html[data-theme="light"] .bg-zinc-800\/80 { background-color: rgba(228, 228, 231, 0.9) !important; }
+    html[data-theme="light"] .bg-zinc-800\/30 { background-color: rgba(228, 228, 231, 0.35) !important; }
+    html[data-theme="light"] .bg-zinc-800\/40 { background-color: rgba(228, 228, 231, 0.45) !important; }
+    html[data-theme="light"] .bg-zinc-800\/90 { background-color: rgba(228, 228, 231, 0.92) !important; }
+    html[data-theme="light"] .bg-zinc-700 { background-color: #d4d4d8 !important; }
+    html[data-theme="light"] .bg-black\/70 { background-color: rgba(0,0,0,0.35) !important; }
+    html[data-theme="light"] .bg-black\/60 { background-color: rgba(0,0,0,0.25) !important; }
+    html[data-theme="light"] .border-zinc-800 { border-color: #d4d4d8 !important; }
+    html[data-theme="light"] .border-zinc-800\/90 { border-color: #e4e4e7 !important; }
+    html[data-theme="light"] .border-zinc-700 { border-color: #c4c4cc !important; }
+    html[data-theme="light"] .border-zinc-700\/80 { border-color: #d4d4d8 !important; }
+    html[data-theme="light"] .border-zinc-600 { border-color: #b4b4bd !important; }
+    html[data-theme="light"] .text-zinc-100 { color: #18181b !important; }
+    html[data-theme="light"] .text-zinc-200 { color: #27272a !important; }
+    html[data-theme="light"] .text-zinc-300 { color: #3f3f46 !important; }
+    html[data-theme="light"] .text-zinc-400 { color: #52525b !important; }
+    html[data-theme="light"] .text-zinc-500 { color: #71717a !important; }
+    html[data-theme="light"] .text-zinc-600 { color: #52525b !important; }
+    html[data-theme="light"] .text-white { color: #18181b !important; }
+    html[data-theme="light"] button.bg-violet-600,
+    html[data-theme="light"] button.bg-violet-700,
+    html[data-theme="light"] .bg-violet-600.text-white { color: #ffffff !important; }
+    html[data-theme="light"] .hover\:bg-zinc-800:hover { background-color: #e4e4e7 !important; }
+    html[data-theme="light"] .hover\:bg-zinc-800\/80:hover { background-color: rgba(228, 228, 231, 0.85) !important; }
+    html[data-theme="light"] .hover\:bg-zinc-700:hover { background-color: #d4d4d8 !important; }
+    html[data-theme="light"] input,
+    html[data-theme="light"] select,
+    html[data-theme="light"] textarea {
+    background-color: #fff !important;
+    border-color: #d4d4d8 !important;
+    color: #18181b !important;
+    }
+    html[data-theme="light"] .user-msg { background: #2563eb; color: #fff; }
+    html[data-theme="light"] .bot-msg { background: #e4e4e7; color: #18181b; border: 1px solid #d4d4d8; }
+    html[data-theme="light"] input[type="range"] { background: #d4d4d8; }
+
+    /* Карточки панели (пользователи и др.) — явный светлый вид */
+    .theme-surface {
+    background-color: rgba(24, 24, 27, 0.92);
+    border-color: rgba(63, 63, 70, 0.85);
+    box-shadow: 0 12px 40px -12px rgba(0, 0, 0, 0.45);
+    }
+    html[data-theme="light"] .theme-surface {
+    background-color: #ffffff !important;
+    border-color: #e4e4e7 !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 16px rgba(0, 0, 0, 0.06) !important;
+    }
+    .theme-surface-header {
+    background-color: rgba(39, 39, 42, 0.65);
+    border-bottom: 1px solid rgb(39 39 42);
+    }
+    html[data-theme="light"] .theme-surface-header {
+    background: linear-gradient(to bottom, #fafafa, #f4f4f5) !important;
+    border-bottom-color: #e4e4e7 !important;
+    }
+    html[data-theme="light"] .theme-surface-header .theme-surface-title {
+    color: #18181b !important;
+    }
+    html[data-theme="light"] .theme-surface-header .theme-surface-meta {
+    color: #71717a !important;
+    }
+
+    /* Таблица логов — шапка и подвал (без конфликта с bg-zinc-800/90 из Tailwind) */
+    .logs-table-head {
+    background-color: rgba(39, 39, 42, 0.92);
+    color: #a1a1aa;
+    border-bottom: 1px solid rgb(39 39 42);
+    }
+    .logs-table-head th { color: #a1a1aa; }
+    html[data-theme="light"] .logs-table-head {
+    background-color: #f4f4f5 !important;
+    color: #52525b !important;
+    border-bottom-color: #e4e4e7 !important;
+    }
+    html[data-theme="light"] .logs-table-head th { color: #52525b !important; }
+
+    .logs-table-footer {
+    background-color: rgba(24, 24, 27, 0.82);
+    }
+    html[data-theme="light"] .logs-table-footer {
+    background-color: #fafafa !important;
+    border-top-color: #e4e4e7 !important;
+    }
+
+    .users-list-body {
+    background-color: rgba(9, 9, 11, 0.45);
+    }
+    html[data-theme="light"] .users-list-body {
+    background-color: #fafafa !important;
+    }
+
+    .users-count-badge {
+    background-color: rgba(9, 9, 11, 0.55);
+    border-color: rgba(63, 63, 70, 0.85);
+    color: #a1a1aa;
+    }
+    html[data-theme="light"] .users-count-badge {
+    background-color: #f4f4f5 !important;
+    border-color: #d4d4d8 !important;
+    color: #52525b !important;
+    }
+
+    html[data-theme="light"] .bg-zinc-950\/80 { background-color: rgba(250, 250, 250, 0.95) !important; }
+    html[data-theme="light"] .bg-zinc-950\/50 { background-color: #f4f4f5 !important; }
+    html[data-theme="light"] .bg-zinc-950\/30 { background-color: #fafafa !important; }
+    html[data-theme="light"] .bg-zinc-950\/60 { background-color: #f4f4f5 !important; }
+
+    html[data-theme="light"] .divide-zinc-800\/90 > :not([hidden]) ~ :not([hidden]) {
+    border-color: #e4e4e7 !important;
+    }
+    html[data-theme="light"] .hover\:bg-zinc-800\/25:hover {
+    background-color: rgba(228, 228, 231, 0.45) !important;
+    }
+
+    .panel-user-avatar {
+    background: linear-gradient(to bottom right, rgb(63 63 70), rgb(39 39 42));
+    color: #e4e4e7;
+    border: 1px solid rgba(82, 82, 91, 0.5);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    html[data-theme="light"] .panel-user-avatar {
+    background: linear-gradient(to bottom right, #e4e4e7, #d4d4d8) !important;
+    color: #3f3f46 !important;
+    border-color: #d4d4d8 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+    }
+
+    .panel-user-delete-btn {
+    background-color: rgba(76, 5, 25, 0.55);
+    color: #fda4af;
+    border: 1px solid rgba(136, 19, 55, 0.55);
+    }
+    html[data-theme="light"] .panel-user-delete-btn {
+    background-color: #fff1f2 !important;
+    color: #be123c !important;
+    border-color: #fecdd3 !important;
+    }
+    html[data-theme="light"] .panel-user-delete-btn:hover {
+    background-color: #ffe4e6 !important;
+    }
+    html[data-theme="light"] .ring-white\/5 { --tw-ring-color: rgba(0, 0, 0, 0.06) !important; }
+    html[data-theme="light"] .shadow-black\/20 { --tw-shadow-color: rgba(0, 0, 0, 0.08) !important; }
+    html[data-theme="light"] .shadow-violet-900\/20 { --tw-shadow-color: rgba(91, 33, 182, 0.12) !important; }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 flex h-screen">
+
+<div id="authScreen" class="hidden fixed inset-0 bg-zinc-950 flex items-center justify-center z-[200]">
+  <div class="bg-zinc-900 p-8 rounded-3xl w-full max-w-md border border-zinc-800">
+    <h2 class="text-xl mb-1">🔐 Вход в панель</h2>
+    <p class="text-xs text-zinc-500 mb-4">Логин и пароль</p>
+    <label class="text-xs text-zinc-500 block mb-1">Логин</label>
+    <input id="authLogin" type="text" autocomplete="username" class="w-full bg-zinc-800 border border-zinc-600 p-3 rounded-xl mb-3">
+    <label class="text-xs text-zinc-500 block mb-1">Пароль</label>
+    <input id="authPassword" type="password" autocomplete="current-password" class="w-full bg-zinc-800 border border-zinc-600 p-3 rounded-xl mb-4" onkeydown="if(event.key==='Enter')login()">
+    <button type="button" onclick="login()" id="loginBtn" class="w-full bg-violet-600 hover:bg-violet-700 py-3 rounded-xl transition">
+      Войти
+    </button>
+  </div>
+</div>
+
+<!-- Глобальное модальное окно загрузки -->
+<div id="globalLoadingModal" class="hidden fixed inset-0 z-[150] flex items-center justify-center bg-black/70 backdrop-blur-sm">
+  <div class="modal-inner bg-zinc-900 border border-zinc-700 rounded-3xl px-10 py-8 max-w-md text-center shadow-2xl">
+    <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-violet-600/20 mb-5">
+      <i class="fa-solid fa-circle-notch fa-spin text-3xl text-violet-400"></i>
+    </div>
+    <h3 id="globalLoadingTitle" class="text-lg font-semibold text-zinc-100 mb-2">Загрузка</h3>
+    <p id="globalLoadingSub" class="text-sm text-zinc-400">Пожалуйста, подождите…</p>
+  </div>
+</div>
+
+<div id="logDetailModal" class="hidden fixed inset-0 z-[170] flex items-center justify-center bg-black/70 p-4" onclick="if(event.target===this)closeLogDetailModal()">
+  <div class="bg-zinc-900 border border-zinc-700 rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl">
+    <div class="flex items-center justify-between px-5 py-3 border-b border-zinc-800">
+      <h3 class="font-semibold text-zinc-100">Полная запись</h3>
+      <button type="button" onclick="closeLogDetailModal()" class="text-zinc-500 hover:text-zinc-300 text-xl leading-none px-2">&times;</button>
+    </div>
+    <pre id="logDetailPre" class="text-xs overflow-auto flex-1 min-h-0 m-4 p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-300"></pre>
+  </div>
+</div>
+
+<!-- SIDEBAR -->
+<div class="w-80 bg-zinc-900 border-r border-zinc-800 flex flex-col min-h-0">
+  <!-- Хедер сайдбара -->
+  <div class="p-6 border-b border-zinc-800 flex items-center justify-between flex-shrink-0">
+    <h1 class="text-2xl font-bold flex items-center gap-3">
+      <i class="fa-solid fa-robot text-violet-500"></i> RAG Panel
+    </h1>
+    <button type="button" onclick="newChat()" id="newChatBtn" class="bg-violet-600 hover:bg-violet-700 px-4 py-2 rounded-2xl text-sm flex items-center gap-2 flex-shrink-0 transition">
+      <i class="fa-solid fa-plus"></i> Новый чат
+    </button>
+  </div>
+
+  <!-- Список чатов (скроллится) -->
+  <div class="flex-1 overflow-y-auto px-2 py-3 min-h-0 flex flex-col gap-1" id="chatList"></div>
+
+  <!-- Меню навигации (фиксировано, не скроллится) -->
+  <div class="p-4 border-t border-zinc-800 space-y-1 text-sm flex-shrink-0">
+    <button type="button" data-nav="chat" onclick="showSection('chat')" class="nav-main-btn w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 transition hover:bg-zinc-800/80 text-zinc-300">
+      <i class="fa-solid fa-comment-dots w-5 text-violet-400"></i> Чат
+    </button>
+    <button type="button" data-nav="rag" onclick="showSection('rag')" class="nav-main-btn w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 transition hover:bg-zinc-800/80 text-zinc-300">
+      <i class="fa-solid fa-vector-square w-5 text-emerald-400"></i> RAG База
+    </button>
+    <button type="button" data-nav="mongo" onclick="showSection('mongo')" class="nav-main-btn w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 transition hover:bg-zinc-800/80 text-zinc-300">
+      <i class="fa-solid fa-database w-5 text-amber-400"></i> MongoDB
+    </button>
+    <button type="button" data-nav="prompt" onclick="showSection('prompt')" class="nav-main-btn w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 transition hover:bg-zinc-800/80 text-zinc-300">
+      <i class="fa-solid fa-pen-to-square w-5 text-sky-400"></i> Промпт
+    </button>
+    <button type="button" data-nav="config" onclick="showSection('config')" class="nav-main-btn w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 transition hover:bg-zinc-800/80 text-zinc-300">
+      <i class="fa-solid fa-sliders w-5 text-zinc-400"></i> Конфиг
+    </button>
+    <button type="button" data-nav="logs" onclick="showSection('logs')" class="nav-main-btn w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 transition hover:bg-zinc-800/80 text-zinc-300">
+      <i class="fa-solid fa-file-lines w-5 text-zinc-400"></i> Логи
+    </button>
+    <button type="button" id="navUsersBtn" data-nav="users" onclick="showSection('users')" class="nav-main-btn hidden w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 transition hover:bg-zinc-800/80 text-zinc-300">
+      <i class="fa-solid fa-users w-5 text-pink-400"></i> Пользователи
+    </button>
+    <button type="button" data-nav="api" onclick="showSection('api')" class="nav-main-btn w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 transition hover:bg-zinc-800/80 text-zinc-300">
+      <i class="fa-solid fa-code w-5 text-cyan-400"></i> API
+    </button>
+    <div class="pt-2 mt-2 border-t border-zinc-800">
+      <button type="button" id="themeToggleBtn" onclick="toggleTheme()" class="w-full text-left px-4 py-3 rounded-xl flex items-center gap-3 transition hover:bg-zinc-800/80 text-zinc-400 text-sm" title="Светлая / тёмная тема">
+        <i id="themeToggleIcon" class="fa-solid fa-sun w-5 text-amber-400"></i> <span id="themeToggleLabel">Тема</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN CONTENT -->
+<div class="flex-1 flex flex-col overflow-hidden min-w-0">
+
+  <!-- Верхняя панель: выбор базы знаний -->
+  <div class="flex flex-wrap items-center justify-end gap-3 px-4 py-2.5 border-b border-zinc-800 bg-zinc-900/90 backdrop-blur-sm flex-shrink-0 z-10">
+    <div class="text-[11px] text-zinc-500 mr-auto hidden md:block max-w-[40%] truncate">
+      Поиск и индексация учитывают выбранную базу. «Все базы» — без фильтра по разделу.
+    </div>
+    <label for="ragDbSelect" class="text-xs text-zinc-400 whitespace-nowrap">База данных</label>
+    <select id="ragDbSelect" class="bg-zinc-800 border border-zinc-600 rounded-xl text-sm px-3 py-2 min-w-[11rem] max-w-[16rem] focus:outline-none focus:ring-2 focus:ring-violet-500/60 text-zinc-100">
+      <option value="__all__">Все базы</option>
+    </select>
+    <button type="button" id="ragDbManageBtn" class="text-xs bg-zinc-700 hover:bg-zinc-600 border border-zinc-600 px-3 py-2 rounded-xl transition whitespace-nowrap">
+      <i class="fa-solid fa-gear mr-1"></i> Управление
+    </button>
+  </div>
+
+  <!-- Модалка: реестр баз -->
+  <div id="ragDbModal" class="hidden fixed inset-0 z-[160] flex items-center justify-center bg-black/60 p-4">
+    <div class="bg-zinc-900 border border-zinc-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <h3 class="text-lg font-semibold mb-1">Базы знаний</h3>
+      <p class="text-xs text-zinc-500 mb-4">Имена попадают в metadata.rag_db в Qdrant. Удаление из списка не удаляет векторы.</p>
+      <div class="flex gap-2 mb-4">
+        <input id="ragDbNewName" placeholder="например staff или clients" class="flex-1 bg-zinc-800 border border-zinc-600 rounded-xl px-3 py-2 text-sm">
+        <button type="button" id="ragDbAddBtn" class="bg-violet-600 hover:bg-violet-700 px-4 py-2 rounded-xl text-sm">Добавить</button>
+      </div>
+      <ul id="ragDbModalList" class="max-h-48 overflow-y-auto space-y-1 mb-4 text-sm border border-zinc-800 rounded-xl p-2 bg-zinc-950"></ul>
+      <button type="button" id="ragDbModalClose" class="w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm">Закрыть</button>
+    </div>
+  </div>
+
+  <!-- ЧАТ -->
+  <div id="chatSection" class="section flex-1 flex flex-col min-h-0">
+    <!-- Заголовок чата (фиксированная высота) -->
+    <div class="h-14 border-b border-zinc-800 px-6 flex items-center bg-zinc-900 font-medium flex-shrink-0" id="currentChatTitle">
+        Новый чат
+    </div>
+    
+    <!-- Область сообщений (скроллится) -->
+    <div id="chatBox" class="flex-1 p-6 overflow-y-auto flex flex-col gap-6 chat-box min-h-0"></div>
+    
+    <!-- Ввод сообщения (всегда внизу, не скроллится) -->
+    <div class="p-6 border-t border-zinc-800 bg-zinc-900 flex-shrink-0">
+        <div class="chat-feedback-bar" id="chatFeedbackBar">
+          <span class="text-xs text-zinc-500 mr-1">Оценка ответа:</span>
+          <button type="button" id="chatLikeBtn" onclick="submitChatFeedback(true)" class="chat-feedback-btn" title="Помогло">
+            <i class="fa-solid fa-thumbs-up mr-1"></i> Помогло
+          </button>
+          <button type="button" id="chatDislikeBtn" onclick="submitChatFeedback(false)" class="chat-feedback-btn" title="Не помогло">
+            <i class="fa-solid fa-thumbs-down mr-1"></i> Не помогло
+          </button>
+        </div>
+        <div class="flex gap-3">
+        <input id="question" type="text" placeholder="Задай вопрос… (Enter — отправить)" 
+                class="flex-1 bg-zinc-800 border border-zinc-700 rounded-3xl px-6 py-4 focus:outline-none focus:ring-2 focus:ring-violet-500">
+        <button type="button" onclick="sendChat()" id="sendChatBtn"
+                class="bg-violet-600 hover:bg-violet-700 px-10 rounded-3xl font-semibold flex-shrink-0 transition">
+            Отправить
+        </button>
+        </div>
+    </div>
+    </div>
+
+    <!-- RAG -->
+    <div id="ragSection" class="section hidden flex-1 p-6 overflow-auto">
+    <h2 class="text-3xl font-semibold mb-6">RAG Управление</h2>
+
+    <div class="flex gap-2 mb-6 border-b border-zinc-800 pb-1">
+    <button onclick="switchRagTab('add')" id="rag-tab-add" class="config-tab active px-4 py-2 rounded-lg text-sm font-medium bg-violet-600/20 text-violet-400 border border-violet-500/30">
+        ➕ Добавление
+    </button>
+    <button onclick="switchRagTab('search')" id="rag-tab-search" class="config-tab px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 text-zinc-400">
+        🔍 Поиск
+    </button>
+    <button onclick="switchRagTab('docs')" id="rag-tab-docs" class="config-tab px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 text-zinc-400">
+        📄 Документы
+    </button>
+    <button onclick="switchRagTab('queue')" id="rag-tab-queue" class="config-tab px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 text-zinc-400">
+        ⏳ Очередь
+    </button>
+    <button onclick="switchRagTab('approval')" id="rag-tab-approval" class="config-tab relative px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 text-zinc-400">
+        <i class="fa-solid fa-clipboard-check text-amber-400/90"></i> На проверке
+        <span id="pendingQaBadge" class="hidden absolute -top-1 -right-1 min-w-[1.25rem] h-5 px-1.5 rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold flex items-center justify-center">0</span>
+    </button>
+    </div>
+
+    <div id="rag-add" class="rag-tab-content">
+        <p class="text-xs text-zinc-500 mb-4 px-1 leading-relaxed">
+          Индексация использует выбранную <strong class="text-zinc-400">базу данных</strong> в шапке (поле <code class="text-violet-400/90">metadata.rag_db</code>).
+          Режим «Все базы» — чанки без привязки; они видны только при том же режиме в чате и в списке документов.
+        </p>
+        <!-- Добавление документа -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 mb-8">
+        <h3 class="font-medium mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-plus text-emerald-500"></i> Добавить документ
+        </h3>
+
+        <!-- TEXT -->
+        <textarea id="addText" rows="4"
+            class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl p-4 mb-4"
+            placeholder="Текст для добавления в базу..."></textarea>
+
+        <!-- METADATA -->
+        <textarea id="addMetadata" rows="3"
+            class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl p-4 font-mono text-sm mb-4"
+            placeholder='{"source": "manual"}'>{"source": "manual"}</textarea>
+
+        <input id="addId"
+            placeholder="ID (оставь пустым — сгенерируется автоматически)"
+            class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-5 py-3 mb-6">
+
+        <button id="addTextBtn"
+        onclick="ragAdd()"
+        class="w-full bg-emerald-600 hover:bg-emerald-700 py-3 rounded-2xl">
+        Добавить текст
+        </button>
+        </div>
+
+
+      <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 mb-8">
+        <h3 class="font-medium mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-plus text-emerald-500"></i> Загрузить документ файлом
+        </h3>
+        <div class="mt-6">
+          <!-- FILE UPLOAD -->
+            <div id="dropZone"
+                class="border-2 border-dashed border-zinc-700 rounded-2xl p-6 text-center mb-4 cursor-pointer hover:border-violet-500 transition">
+                <i class="fa-solid fa-cloud-arrow-up text-2xl mb-2 text-zinc-400"></i>
+                <div class="text-sm text-zinc-400">Перетащи файл сюда или нажми (txt, docx, pdf; xlsx — первые два столбца как Q/A, как в Google Sheets)</div>
+                <input type="file" id="fileInput" class="hidden" />
+            </div>
+            <div id="fileName" class="text-xs text-zinc-500 mb-3"></div>
+            <button id="uploadBtn"
+                onclick="uploadFile()"
+                class="w-full bg-violet-600 hover:bg-violet-700 py-3 rounded-2xl">
+                <i class="fa-solid fa-upload"></i>
+                Загрузить файл
+            </button>
+        </div>
+      </div>
+
+      <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 mb-8">
+        <h3 class="font-medium mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-plus text-emerald-500"></i> Добавить документ из сети (должен быть выдан доступ к документу для {{ google_service_email }})
+        </h3>
+        <div class="mt-6">
+          <input id="googleUrl"
+            placeholder="Ссылка на Google Doc / Sheets."
+            class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-5 py-3 mb-6">
+
+          <button type="button" onclick="uploadFromUrl()" id="googleUrlUploadBtn"
+            class="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-2xl transition">
+            🌐 Загрузить из Google
+          </button>
+        </div>
+      </div>
+    </div>
+    
+    <div id="rag-search" class="rag-tab-content hidden">
+        <!-- Поиск и удаление по ID -->
+        <div class="grid grid-cols-2 gap-6 mb-8">
+            <!-- Поиск -->
+            <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6">
+            <h3 class="font-medium mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-magnifying-glass text-violet-500"></i> Поиск в RAG
+            </h3>
+            <input id="searchQuery" class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-5 py-4 mb-4" placeholder="Введите поисковый запрос...">
+            <button onclick="ragSearch()" class="bg-violet-600 hover:bg-violet-700 px-8 py-3 rounded-2xl w-full font-medium">
+                Найти
+            </button>
+            <pre id="searchResult" class="mt-6 bg-zinc-950 p-5 rounded-2xl text-sm max-h-80 overflow-auto border border-zinc-700"></pre>
+            </div>
+
+            <!-- Удаление по ID -->
+            <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6">
+            <h3 class="font-medium mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-trash text-red-500"></i> Удалить по ID
+            </h3>
+            <input id="deleteIds" placeholder="id1,id2,id3" class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-5 py-4 mb-4">
+            <button onclick="ragDelete()" class="bg-red-600 hover:bg-red-700 px-8 py-3 rounded-2xl w-full font-medium">
+                Удалить указанные документы
+            </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="rag-docs" class="rag-tab-content hidden">
+        <!-- Список всех документов с галочками -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6">
+            <div class="flex justify-between items-center mb-4">
+            <h3 class="font-medium flex items-center gap-2">
+                <i class="fa-solid fa-list text-amber-500"></i> Все документы в базе RAG
+            </h3>
+            <div class="relative w-80">
+                <input id="ragFilterSource" 
+                    placeholder="Фильтр по source"
+                    class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-5 py-3 pl-10 focus:outline-none focus:border-violet-500">
+                <i class="fa-solid fa-filter absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"></i>
+            </div>
+            <button type="button" onclick="loadRagDocuments({ withLoading: true })" id="ragDocsRefreshBtn" class="bg-zinc-700 hover:bg-zinc-600 px-5 py-2 rounded-xl text-sm flex items-center gap-2 transition">
+                <i class="fa-solid fa-refresh"></i> Обновить
+            </button>
+            </div>
+            <div id="ragDocumentsList" class="max-h-[720px] overflow-auto bg-zinc-950 rounded-2xl p-2 border border-zinc-700"></div>
+            <div class="flex flex-wrap gap-4 mt-6">
+            <button onclick="deleteSelectedDocuments()" 
+                    class="flex-1 min-w-[200px] bg-red-600 hover:bg-red-700 px-8 py-3 rounded-2xl font-medium flex items-center justify-center gap-2 transition">
+                <i class="fa-solid fa-trash"></i> Удалить выбранные чанки
+            </button>
+            
+            <button onclick="deleteByParent()" 
+                    class="flex-1 min-w-[200px] bg-red-800 hover:bg-red-900 px-8 py-3 rounded-2xl font-medium flex items-center justify-center gap-2 transition">
+                <i class="fa-solid fa-bomb"></i> Удалить целые документы
+            </button>
+            </div>
+        </div>
+      </div>
+
+    <div id="rag-queue" class="rag-tab-content hidden">
+      <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6">
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+          <h3 class="font-medium flex items-center gap-2">
+            <i class="fa-solid fa-list-check text-violet-400"></i> Очередь индексации RAG
+          </h3>
+          <div class="flex gap-2">
+            <button type="button" onclick="loadRagQueue()" id="ragQueueRefreshBtn"
+              class="bg-zinc-700 hover:bg-zinc-600 px-4 py-2 rounded-xl text-sm flex items-center gap-2 transition">
+              <i class="fa-solid fa-rotate"></i> Обновить
+            </button>
+          </div>
+        </div>
+        <p class="text-xs text-zinc-500 mb-4">Задачи сохраняются на диске и продолжаются после перезапуска сервера. Отмена доступна только для статуса «ожидание».</p>
+        <div class="flex flex-wrap items-center gap-3 mb-3">
+          <label class="text-xs text-zinc-500">На странице</label>
+          <select id="ragQueuePageSize" onchange="onRagQueuePageSizeChange()" class="bg-zinc-800 border border-zinc-600 rounded-lg text-sm px-2 py-1.5 text-zinc-100">
+            <option value="5" selected>5</option>
+            <option value="10">10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+        </div>
+        <div id="ragQueueTable" class="overflow-x-auto rounded-2xl border border-zinc-800 bg-zinc-950 min-h-[120px]"></div>
+        <div class="flex flex-wrap items-center justify-between gap-3 mt-4 pt-4 border-t border-zinc-800">
+          <span id="ragQueuePagerInfo" class="text-sm text-zinc-500">—</span>
+          <div class="flex gap-2">
+            <button type="button" id="ragQueuePrevBtn" onclick="ragQueueGoPage(-1)" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm disabled:opacity-40" disabled>Назад</button>
+            <button type="button" id="ragQueueNextBtn" onclick="ragQueueGoPage(1)" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm disabled:opacity-40" disabled>Вперёд</button>
+          </div>
+        </div>
+      </div>
+      <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 mt-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h3 class="font-medium flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-emerald-400"></i> Автообновление Google-источников
+          </h3>
+          <button type="button" id="autoRefreshReloadBtn" onclick="loadAutoRefreshSources()"
+            class="bg-zinc-700 hover:bg-zinc-600 px-4 py-2 rounded-xl text-sm flex items-center gap-2 transition">
+            <i class="fa-solid fa-rotate"></i> Обновить
+          </button>
+        </div>
+        <div id="autoRefreshTable" class="overflow-x-auto rounded-2xl border border-zinc-800 bg-zinc-950 min-h-[110px]"></div>
+        <div class="flex flex-wrap items-center justify-between gap-3 mt-4 pt-4 border-t border-zinc-800">
+          <div class="flex items-center gap-2 text-sm">
+            <label for="autoRefreshPageSize" class="text-zinc-500">На странице</label>
+            <select id="autoRefreshPageSize" onchange="onAutoRefreshPageSizeChange()" class="bg-zinc-800 border border-zinc-600 rounded-lg text-sm px-2 py-1.5 text-zinc-100">
+              <option value="5" selected>5</option>
+              <option value="10">10</option>
+              <option value="20">20</option>
+            </select>
+          </div>
+          <span id="autoRefreshPagerInfo" class="text-sm text-zinc-500">—</span>
+          <div class="flex gap-2">
+            <button type="button" id="autoRefreshPrevBtn" onclick="autoRefreshGoPage(-1)" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm disabled:opacity-40" disabled>Назад</button>
+            <button type="button" id="autoRefreshNextBtn" onclick="autoRefreshGoPage(1)" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm disabled:opacity-40" disabled>Вперёд</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="rag-approval" class="rag-tab-content hidden">
+      <div class="mb-6 rounded-2xl border border-amber-500/20 bg-gradient-to-br from-amber-950/40 via-zinc-900 to-zinc-900 p-5">
+        <div class="flex flex-wrap items-start gap-4">
+          <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
+            <i class="fa-solid fa-shield-halved text-xl"></i>
+          </div>
+          <div class="flex-1 min-w-[200px]">
+            <h3 class="text-lg font-semibold text-zinc-100">Модерация Q/A из API</h3>
+            <p class="text-sm text-zinc-400 mt-1 leading-relaxed">
+              Пары вопрос–ответ, присланные интеграциями (<code class="text-amber-400/90">/chat/knowledge/qa</code>, <code class="text-amber-400/90">/api/v1/chat/knowledge/qa</code>),
+              попадают сюда до индексации. Добавление из панели, MongoDB и Google Docs идёт в RAG без проверки.
+            </p>
+          </div>
+          <button type="button" onclick="loadPendingQa()" id="pendingQaRefreshBtn"
+            class="bg-zinc-700 hover:bg-zinc-600 px-4 py-2 rounded-xl text-sm flex items-center gap-2 transition shrink-0">
+            <i class="fa-solid fa-rotate"></i> Обновить
+          </button>
+        </div>
+      </div>
+      <div id="pendingQaList" class="space-y-4 min-h-[160px]">
+        <div class="p-10 text-center text-zinc-500 text-sm">Загрузка…</div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3 mt-6 pt-4 border-t border-zinc-800">
+        <span id="pendingQaPagerInfo" class="text-sm text-zinc-500">—</span>
+        <div class="flex gap-2">
+          <button type="button" id="pendingQaPrevBtn" onclick="pendingQaGoPage(-1)" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm disabled:opacity-40" disabled>Назад</button>
+          <button type="button" id="pendingQaNextBtn" onclick="pendingQaGoPage(1)" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm disabled:opacity-40" disabled>Вперёд</button>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <!-- MONGO -->
+    <div id="mongoSection" class="section hidden flex-1 p-6 overflow-auto">
+    <h2 class="text-3xl font-semibold mb-6">📦 MongoDB</h2>
+    
+    <!-- Controls -->
+    <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 mb-6">
+        <div class="flex flex-wrap gap-4 items-end">
+        <div>
+            <label class="block text-xs text-zinc-500 mb-2">Пропустить (skip)</label>
+            <input id="mongoSkip" type="number" min="0" value="0" 
+                class="w-32 bg-zinc-800 border border-zinc-700 rounded-2xl px-5 py-3 focus:ring-2 focus:ring-violet-500">
+        </div>
+        <div>
+            <label class="block text-xs text-zinc-500 mb-2">Лимит (limit)</label>
+            <input id="mongoLimit" type="number" min="1" max="100" value="10" 
+                class="w-32 bg-zinc-800 border border-zinc-700 rounded-2xl px-5 py-3 focus:ring-2 focus:ring-violet-500">
+        </div>
+        <button onclick="loadMongo(this)" class="bg-violet-600 hover:bg-violet-700 px-8 py-3 rounded-2xl font-medium flex items-center gap-2 transition">
+            <i class="fa-solid fa-rotate"></i> Загрузить
+        </button>
+        <div class="flex-1"></div>
+        <button onclick="toggleSelectAllMongo()" class="bg-zinc-700 hover:bg-zinc-600 px-5 py-3 rounded-2xl text-sm transition">
+            Выделить все
+        </button>
+        </div>
+    </div>
+
+    <!-- Table -->
+    <div class="bg-zinc-900 rounded-3xl overflow-hidden border border-zinc-800 mb-6">
+        <div id="mongoTable" class="overflow-x-auto"></div>
+    </div>
+
+    <!-- Pagination -->
+    <div class="flex justify-between items-center bg-zinc-900 border border-zinc-800 rounded-3xl p-6 mb-6">
+        <div class="text-sm text-zinc-400">
+        Страница <span id="mongoCurrentPage" class="text-violet-400 font-mono">1</span>
+        <span class="mx-2">•</span>
+        Пропущено: <span id="mongoSkipDisplay" class="font-mono">0</span>
+        </div>
+        
+        <div class="flex gap-3">
+        <button onclick="mongoPrevPage()" id="mongoPrevBtn"
+                class="bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed px-6 py-3 rounded-2xl font-medium flex items-center gap-2 transition">
+            <i class="fa-solid fa-chevron-left"></i> Назад
+        </button>
+        <button onclick="mongoNextPage()" id="mongoNextBtn"
+                class="bg-zinc-800 hover:bg-zinc-700 px-6 py-3 rounded-2xl font-medium flex items-center gap-2 transition">
+            Вперёд <i class="fa-solid fa-chevron-right"></i>
+        </button>
+        </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="flex flex-wrap gap-4">
+        <button onclick="uploadSelectedToRag()" 
+                id="uploadSelectedBtn"
+                class="flex-1 min-w-[200px] bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed px-8 py-4 rounded-2xl font-medium flex items-center justify-center gap-2 transition">
+        <i class="fa-solid fa-upload"></i> 
+        Залить отмеченные (<span id="selectedCount">0</span>)
+        </button>
+        
+        <button type="button" onclick="uploadAllToRag(event)" 
+                class="flex-1 min-w-[200px] bg-orange-600 hover:bg-orange-700 px-8 py-4 rounded-2xl font-medium flex items-center justify-center gap-2 transition">
+        <i class="fa-solid fa-database"></i> 
+        Залить ВСЕ данные из Mongo
+        </button>
+    </div>
+
+    <!-- Status -->
+    <div id="mongoStatus" class="mt-4 text-sm text-zinc-500"></div>
+    </div>
+
+  <!-- PROMPT -->
+  <div id="promptSection" class="section hidden flex-1 p-6">
+    <h2 class="text-3xl font-semibold mb-6">Системный промпт</h2>
+    
+    <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6">
+        <div class="flex justify-between items-center mb-4">
+        <h3 class="font-medium">Текущий системный промпт</h3>
+        <button onclick="loadPrompt()" 
+                class="bg-zinc-700 hover:bg-zinc-600 px-5 py-2 rounded-xl text-sm flex items-center gap-2">
+            <i class="fa-solid fa-refresh"></i> Обновить
+        </button>
+        </div>
+        
+        <textarea id="promptText" rows="14" 
+                class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl p-6 text-base font-light leading-relaxed"></textarea>
+        
+        <div class="flex gap-4 mt-6">
+        <button onclick="savePrompt()" 
+                class="flex-1 bg-violet-600 hover:bg-violet-700 py-3 rounded-2xl font-medium">
+            Сохранить промпт
+        </button>
+        </div>
+    </div>
+
+    <p class="text-xs text-zinc-500 mt-4 text-center">
+        Этот промпт будет использоваться как базовая инструкция для всех ответов нейронки
+    </p>
+    </div>
+
+  <!-- CONFIG -->
+    <div id="configSection" class="section hidden flex-1 p-6 overflow-auto">
+    <div class="flex justify-between items-center mb-6">
+        <h2 class="text-3xl font-semibold">⚙️ Конфигурация системы</h2>
+        <div class="flex gap-3">
+        <button onclick="loadConfig()" class="bg-zinc-700 hover:bg-zinc-600 px-5 py-2.5 rounded-xl text-sm flex items-center gap-2 transition">
+            <i class="fa-solid fa-rotate"></i> Обновить
+        </button>
+        <button onclick="resetConfig()" class="bg-amber-600 hover:bg-amber-700 px-5 py-2.5 rounded-xl text-sm flex items-center gap-2 transition">
+            <i class="fa-solid fa-rotate-left"></i> Сбросить
+        </button>
+        <button onclick="saveConfig()" class="bg-emerald-600 hover:bg-emerald-700 px-6 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 transition">
+            <i class="fa-solid fa-check"></i> Применить
+        </button>
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex gap-2 mb-6 border-b border-zinc-800 pb-1">
+        <button onclick="switchConfigTab('llm')" id="tab-llm" class="config-tab active px-4 py-2 rounded-lg text-sm font-medium bg-violet-600/20 text-violet-400 border border-violet-500/30">🤖 LLM</button>
+        <button onclick="switchConfigTab('retrieval')" id="tab-retrieval" class="config-tab px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 text-zinc-400">🔍 Retrieval</button>
+        <button onclick="switchConfigTab('chunking')" id="tab-chunking" class="config-tab px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 text-zinc-400">🧩 Чанкинг</button>
+        <button onclick="switchConfigTab('system')" id="tab-system" class="config-tab px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 text-zinc-400">⚡ Система</button>
+    </div>
+
+    <!-- LLM Settings -->
+    <div id="config-llm" class="config-tab-content">
+        <div class="grid grid-cols-2 gap-6">
+        <!-- Temperature -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3 flex justify-between">
+            <span>🌡️ Temperature</span>
+            <span id="val-temperature" class="text-violet-400 font-mono">0.3</span>
+            </label>
+            <input type="range" id="cfg-temperature" min="0" max="1" step="0.05" class="w-full accent-violet-500" oninput="updateSlider('temperature', this.value)">
+            <p class="text-xs text-zinc-500 mt-2">Креативность: 0 = детерминировано, 1 = максимально случайно</p>
+        </div>
+
+        <!-- Top P -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3 flex justify-between">
+            <span>🎯 Top P</span>
+            <span id="val-top_p" class="text-violet-400 font-mono">0.95</span>
+            </label>
+            <input type="range" id="cfg-top_p" min="0.1" max="1" step="0.05" class="w-full accent-violet-500" oninput="updateSlider('top_p', this.value)">
+            <p class="text-xs text-zinc-500 mt-2">Ядро выборки: меньше = более сфокусированные ответы</p>
+        </div>
+
+        <!-- Max Tokens -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3">📝 Max Tokens</label>
+            <input type="number" id="cfg-max_tokens" min="128" max="8192" step="128" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3 font-mono">
+            <p class="text-xs text-zinc-500 mt-2">Максимальная длина ответа</p>
+        </div>
+
+        <!-- Penalties -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3">🔄 Penalties</label>
+            <div class="space-y-3">
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                <span>Frequency</span>
+                <span id="val-frequency_penalty" class="font-mono">0.0</span>
+                </div>
+                <input type="range" id="cfg-frequency_penalty" min="-2" max="2" step="0.1" class="w-full accent-violet-500" oninput="updateSlider('frequency_penalty', this.value)">
+            </div>
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                <span>Presence</span>
+                <span id="val-presence_penalty" class="font-mono">0.0</span>
+                </div>
+                <input type="range" id="cfg-presence_penalty" min="-2" max="2" step="0.1" class="w-full accent-violet-500" oninput="updateSlider('presence_penalty', this.value)">
+            </div>
+            </div>
+            <p class="text-xs text-zinc-500 mt-2">Штрафы за повторения (положительные) или поощрения (отрицательные)</p>
+        </div>
+        </div>
+    </div>
+
+    <!-- Retrieval Settings -->
+    <div id="config-retrieval" class="config-tab-content hidden">
+        <div class="grid grid-cols-2 gap-6">
+        <!-- Initial K -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3 flex justify-between">
+            <span>📦 Initial K (retrieval)</span>
+            <span id="val-retrieval_k" class="text-violet-400 font-mono">40</span>
+            </label>
+            <input type="range" id="cfg-retrieval_k" min="5" max="100" step="5" class="w-full accent-violet-500" oninput="updateSlider('retrieval_k', this.value)">
+            <p class="text-xs text-zinc-500 mt-2">Сколько документов искать изначально перед reranking</p>
+        </div>
+
+        <!-- Score Threshold -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3 flex justify-between">
+            <span>🎚️ Score Threshold</span>
+            <span id="val-retrieval_score_threshold" class="text-violet-400 font-mono">0.5</span>
+            </label>
+            <input type="range" id="cfg-retrieval_score_threshold" min="0" max="1" step="0.05" class="w-full accent-violet-500" oninput="updateSlider('retrieval_score_threshold', this.value)">
+            <p class="text-xs text-zinc-500 mt-2">Минимальная косинусная схожесть (0–1). 0 = отключить фильтр</p>
+        </div>
+
+        <!-- Rerank Top N -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3 flex justify-between">
+            <span>🏆 Rerank Top N</span>
+            <span id="val-rerank_top_n" class="text-violet-400 font-mono">6</span>
+            </label>
+            <input type="range" id="cfg-rerank_top_n" min="1" max="20" step="1" class="w-full accent-violet-500" oninput="updateSlider('rerank_top_n', this.value)">
+            <p class="text-xs text-zinc-500 mt-2">Сколько лучших документов оставить после reranking</p>
+        </div>
+
+        <!-- Rerank Threshold -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3 flex justify-between">
+            <span>🎚️ Rerank Threshold</span>
+            <span id="val-rerank_score_threshold" class="text-violet-400 font-mono">0.1</span>
+            </label>
+            <input type="range" id="cfg-rerank_score_threshold" min="0" max="1" step="0.05" class="w-full accent-violet-500" oninput="updateSlider('rerank_score_threshold', this.value)">
+            <p class="text-xs text-zinc-500 mt-2">Минимальный скор после rerank. 0 = отключить фильтр</p>
+        </div>
+
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3 flex justify-between">
+                <span>🧩 Соседние чанки</span>
+                <span id="val-neighbor_chunks" class="text-violet-400 font-mono">1</span>
+            </label>
+
+            <input type="range"
+                id="cfg-neighbor_chunks"
+                min="0"
+                max="3"
+                step="1"
+                class="w-full accent-violet-500"
+                oninput="updateSlider('neighbor_chunks', this.value)">
+
+            <p class="text-xs text-zinc-500 mt-2">
+                Сколько соседних чанков добавлять к найденному (0 = только найденный)
+            </p>
+        </div>
+
+        <!-- Toggles -->
+        <div class="col-span-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-4">⚙️ Дополнительные опции</label>
+            <div class="flex flex-wrap gap-6">
+            <label class="flex items-center gap-3 cursor-pointer">
+                <input type="checkbox" id="cfg-enable_reranking" class="w-5 h-5 accent-violet-500">
+                <span class="text-sm">Включить reranking</span>
+            </label>
+            <label class="flex items-center gap-3 cursor-pointer">
+                <input type="checkbox" id="cfg-enable_filtering" class="w-5 h-5 accent-violet-500">
+                <span class="text-sm">Фильтрация по metadata</span>
+            </label>
+            </div>
+        </div>
+        </div>
+    </div>
+
+    <!-- Chunking Settings -->
+    <div id="config-chunking" class="config-tab-content hidden">
+        <div class="grid grid-cols-2 gap-6">
+        <!-- Chunk Size -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3 flex justify-between">
+            <span>📏 Chunk Size</span>
+            <span id="val-chunk_size" class="text-violet-400 font-mono">500</span>
+            </label>
+            <input type="range" id="cfg-chunk_size" min="100" max="2000" step="50" class="w-full accent-violet-500" oninput="updateSlider('chunk_size', this.value)">
+            <p class="text-xs text-zinc-500 mt-2">Размер чанка в токенах/символах</p>
+        </div>
+
+        <!-- Chunk Overlap -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3 flex justify-between">
+            <span>🔗 Chunk Overlap</span>
+            <span id="val-chunk_overlap" class="text-violet-400 font-mono">100</span>
+            </label>
+            <input type="range" id="cfg-chunk_overlap" min="0" max="500" step="10" class="w-full accent-violet-500" oninput="updateSlider('chunk_overlap', this.value)">
+            <p class="text-xs text-zinc-500 mt-2">Перекрытие между чанками для сохранения контекста</p>
+        </div>
+
+        <!-- Info -->
+        <div class="col-span-2 bg-zinc-900/50 border border-zinc-800 rounded-2xl p-5">
+            <h4 class="text-sm font-medium mb-2">💡 Рекомендации по чанкингу</h4>
+            <ul class="text-xs text-zinc-400 space-y-1 list-disc list-inside">
+            <li>Для FAQ: chunk_size=300–500, overlap=50–100</li>
+            <li>Для технической документации: chunk_size=800–1200, overlap=150–200</li>
+            <li>Большие overlap = больше контекста, но больше дублирования</li>
+            <li>После изменения параметров нужно перезалить документы</li>
+            </ul>
+        </div>
+        </div>
+    </div>
+
+    <!-- System Settings -->
+    <div id="config-system" class="config-tab-content hidden">
+        <div class="grid grid-cols-2 gap-6">
+        <!-- History -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+            <label class="block text-sm font-medium mb-3 flex justify-between">
+            <span>💬 Max History Messages</span>
+            <span id="val-max_history_messages" class="text-violet-400 font-mono">8</span>
+            </label>
+            <input type="range" id="cfg-max_history_messages" min="2" max="20" step="2" class="w-full accent-violet-500" oninput="updateSlider('max_history_messages', this.value)">
+            <p class="text-xs text-zinc-500 mt-2">Сколько последних сообщений хранить в контексте диалога</p>
+        </div>
+
+        <!-- Config File Info -->
+        <div class="col-span-2 bg-zinc-900/50 border border-zinc-800 rounded-2xl p-5">
+            <h4 class="text-sm font-medium mb-2">📁 Хранение конфигурации</h4>
+            <p class="text-xs text-zinc-400">
+            Настройки хранятся в SQLite (<code class="bg-zinc-800 px-1.5 py-0.5 rounded">./app_data.sqlite3</code>, путь задаётся <code class="bg-zinc-800 px-1.5 py-0.5 rounded">APP_SQLITE_PATH</code>).
+            Менять можно через эту панель; при первом запуске данные подтягиваются из старого <code class="bg-zinc-800 px-1.5 py-0.5 rounded">config.json</code>, если он был.
+            Изменения применяются мгновенно без перезапуска сервера.
+            </p>
+        </div>
+        </div>
+    </div>
+
+    <!-- Presets -->
+    <div class="mt-8 bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+        <h4 class="text-sm font-medium mb-4">🎯 Быстрые пресеты</h4>
+        <div class="flex flex-wrap gap-3">
+        <button onclick="applyPreset('precise')" class="px-4 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 rounded-xl text-sm transition">
+            🔬 Точный (low temp, strict retrieval)
+        </button>
+        <button onclick="applyPreset('creative')" class="px-4 py-2 bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/30 rounded-xl text-sm transition">
+            💡 Креативный (high temp, loose filters)
+        </button>
+        <button onclick="applyPreset('fast')" class="px-4 py-2 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/30 rounded-xl text-sm transition">
+            ⚡ Быстрый (small k, no rerank)
+        </button>
+        <button onclick="applyPreset('balanced')" class="px-4 py-2 bg-zinc-700 hover:bg-zinc-600 rounded-xl text-sm transition">
+            ⚖️ Сбалансированный (по умолчанию)
+        </button>
+        </div>
+    </div>
+    </div>
+
+  <!-- LOGS -->
+  <div id="logsSection" class="section hidden flex-1 flex flex-col min-h-0 p-6">
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div>
+        <h2 class="text-3xl font-semibold">Журнал событий</h2>
+        <p class="text-sm text-zinc-500 mt-1">Чат, очередь RAG, промпт, ключи и др. Пагинация и фильтр по типу.</p>
+      </div>
+      <button type="button" onclick="loadLogs({ useModal: true })" id="logsRefreshBtn" class="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 px-5 py-2.5 rounded-2xl text-sm transition">
+        <i class="fa-solid fa-rotate mr-2"></i>Обновить
+      </button>
+    </div>
+    <div class="flex flex-wrap items-center gap-3 mb-4">
+      <label class="text-xs text-zinc-500">Тип (kind)</label>
+      <select id="logsKindFilter" onchange="onLogsKindChange()" class="bg-zinc-800 border border-zinc-600 rounded-xl text-sm px-3 py-2 min-w-[10rem]">
+        <option value="">Все</option>
+        <option value="chat">chat</option>
+        <option value="queue">queue</option>
+        <option value="prompt">prompt</option>
+        <option value="memory">memory</option>
+        <option value="api_key">api_key</option>
+        <option value="panel_user">panel_user</option>
+      </select>
+      <label class="text-xs text-zinc-500 ml-2">На странице</label>
+      <select id="logsPageSize" onchange="onLogsPageSizeChange()" class="bg-zinc-800 border border-zinc-600 rounded-xl text-sm px-3 py-2">
+        <option value="25">25</option>
+        <option value="50">50</option>
+        <option value="100">100</option>
+      </select>
+    </div>
+    <div id="logsTableWrap" class="flex-1 min-h-0 border border-zinc-800 rounded-2xl overflow-hidden bg-zinc-900/40 flex flex-col">
+      <div id="logsLoadingBar" class="hidden h-0.5 bg-violet-500/80 animate-pulse"></div>
+      <div class="overflow-auto flex-1 min-h-0">
+        <table class="w-full text-sm">
+          <thead class="logs-table-head sticky top-0 z-[1] text-left text-xs uppercase tracking-wide">
+            <tr>
+              <th class="p-3 w-14">#</th>
+              <th class="p-3 w-44">Время</th>
+              <th class="p-3 w-28">Тип</th>
+              <th class="p-3 w-40">Ключ / пользователь</th>
+              <th class="p-3">Сводка</th>
+              <th class="p-3 w-24"></th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody"></tbody>
+        </table>
+      </div>
+      <div class="logs-table-footer flex flex-wrap items-center justify-between gap-3 p-4 border-t border-zinc-800 text-sm">
+        <span id="logsPagerInfo" class="text-zinc-500">—</span>
+        <div class="flex items-center gap-2">
+          <button type="button" id="logsPrevBtn" onclick="logsGoPage(-1)" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 disabled:opacity-40" disabled>Назад</button>
+          <button type="button" id="logsNextBtn" onclick="logsGoPage(1)" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 disabled:opacity-40" disabled>Вперёд</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- USERS (admin only) -->
+  <div id="usersSection" class="section hidden flex-1 flex flex-col min-h-0 overflow-hidden">
+    <div class="flex-1 overflow-y-auto p-6">
+      <div class="w-full max-w-none space-y-6">
+        <header class="max-w-4xl">
+          <h2 class="text-2xl md:text-3xl font-bold text-white tracking-tight">Пользователи</h2>
+          <p class="text-sm text-zinc-500 mt-2 leading-relaxed">
+            Учётные записи для входа в панель (кроме администратора из <code class="text-violet-400/90 bg-zinc-900 px-1.5 py-0.5 rounded-md text-xs font-mono border border-zinc-800">ADMIN_LOGIN</code>).
+            Создание и удаление — только у администратора.
+          </p>
+          <p class="text-xs text-zinc-600 mt-3 leading-relaxed border-l-2 border-violet-500/40 pl-3 max-w-3xl">
+            Один и тот же логин и пароль могут одновременно использоваться с разных компьютеров: сессии не привязаны к устройству, каждый клиент получает свой JWT.
+          </p>
+        </header>
+
+        <!-- Карточка: создание (на всю ширину) -->
+        <section class="theme-surface rounded-2xl border border-zinc-800/90 overflow-hidden ring-1 ring-white/5">
+          <div class="theme-surface-header px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400 border border-violet-500/25">
+                <i class="fa-solid fa-user-plus text-sm"></i>
+              </span>
+              <div>
+                <h3 class="theme-surface-title text-sm font-semibold text-zinc-100 tracking-tight">Новый пользователь</h3>
+                <p class="theme-surface-meta text-xs text-zinc-500 mt-0.5">Логин и пароль (минимум 6 символов)</p>
+              </div>
+            </div>
+          </div>
+          <div class="p-5 md:p-6">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-5 items-end">
+              <div class="md:col-span-4">
+                <label class="block text-xs font-medium text-zinc-500 mb-1.5">Логин</label>
+                <input id="newPanelUserLogin" type="text" autocomplete="off" placeholder="например, operator1"
+                  class="w-full bg-zinc-950/80 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-violet-500/40 focus:border-violet-500/50">
+              </div>
+              <div class="md:col-span-4">
+                <label class="block text-xs font-medium text-zinc-500 mb-1.5">Пароль</label>
+                <input id="newPanelUserPassword" type="password" autocomplete="new-password" placeholder="не менее 6 символов"
+                  class="w-full bg-zinc-950/80 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-violet-500/40 focus:border-violet-500/50">
+              </div>
+              <div class="md:col-span-4 flex md:justify-end">
+                <button type="button" onclick="createPanelUser()" id="createPanelUserBtn"
+                  class="w-full md:w-auto md:min-w-[11rem] justify-center bg-violet-600 hover:bg-violet-500 text-white font-medium px-5 py-2.5 rounded-xl text-sm transition shadow-lg shadow-violet-900/20 inline-flex items-center gap-2">
+                  <i class="fa-solid fa-check text-xs opacity-90"></i> Создать пользователя
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Карточка: список (на всю ширину, та же высота шапки) -->
+        <section class="theme-surface rounded-2xl border border-zinc-800/90 overflow-hidden ring-1 ring-white/5 flex flex-col min-h-[18rem]">
+          <div class="theme-surface-header px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                <i class="fa-solid fa-users text-sm"></i>
+              </span>
+              <div>
+                <h3 class="theme-surface-title text-sm font-semibold text-zinc-100 tracking-tight">Активные пользователи</h3>
+                <p class="theme-surface-meta text-xs text-zinc-500 mt-0.5">Учётные записи в базе панели</p>
+              </div>
+            </div>
+            <span class="users-count-badge text-xs font-mono tabular-nums px-2.5 py-1 rounded-lg border" id="panelUsersCount">—</span>
+          </div>
+          <div class="users-list-body flex-1 overflow-auto min-h-0">
+            <div id="panelUsersList" class="text-sm w-full min-h-[12rem]"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- API -->
+  <div id="apiSection" class="section hidden flex-1 flex flex-col min-h-0 overflow-hidden">
+    <div class="flex-1 flex flex-col min-h-0 overflow-auto p-6">
+      <h2 class="text-3xl font-semibold mb-2">API</h2>
+      <p class="text-sm text-zinc-500 mb-6">Ключи доступа, привязка к базам RAG и описание эндпоинтов.</p>
+
+      <div class="flex gap-2 mb-6 border-b border-zinc-800 pb-1">
+        <button type="button" onclick="switchApiTab('keys')" id="api-tab-keys" class="config-tab active px-4 py-2 rounded-lg text-sm font-medium bg-violet-600/20 text-violet-400 border border-violet-500/30">
+          <i class="fa-solid fa-key mr-2"></i>Ключи
+        </button>
+        <button type="button" onclick="switchApiTab('docs')" id="api-tab-docs" class="config-tab px-4 py-2 rounded-lg text-sm font-medium hover:bg-zinc-800 text-zinc-400">
+          <i class="fa-solid fa-book mr-2"></i>Документация
+        </button>
+      </div>
+
+      <div id="api-keys" class="api-tab-content flex-1 min-h-0 overflow-auto space-y-6">
+      <div id="apiKeysNonMasterHint" class="hidden rounded-2xl border border-zinc-700/80 bg-zinc-900/60 p-4 text-sm text-zinc-400">
+        Создание и удаление ключей — только <strong class="text-zinc-300">администратору панели</strong> (вход под логином из <code class="bg-zinc-900 px-1 rounded">ADMIN_LOGIN</code>). Привязку RAG-баз к <strong class="text-zinc-300">любому</strong> ключу может менять любой авторизованный пользователь панели (кнопка «Базы RAG…»).
+      </div>
+      <div id="apiKeysCreateSection" class="hidden rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6">
+          <h3 class="text-lg font-semibold mb-4">Новый ключ</h3>
+          <p class="text-xs text-zinc-500 mb-3">Имя задаётся один раз при создании и не меняется. Секрет генерируется на сервере и показывается один раз. Базы выбирайте из <a href="#" onclick="showSection('rag'); return false;" class="text-violet-400 hover:underline">реестра RAG</a> (имена должны быть заранее добавлены в управлении базами).</p>
+          <div class="flex flex-wrap gap-3 mb-4">
+            <input id="apiNewKeyName" placeholder="Например: бот поддержки" class="flex-1 min-w-[12rem] bg-zinc-800 border border-zinc-600 rounded-xl px-4 py-2.5 text-sm">
+            <button type="button" onclick="createApiKey()" id="apiCreateKeyBtn" class="bg-violet-600 hover:bg-violet-700 px-6 py-2.5 rounded-xl text-sm font-medium transition">Создать</button>
+          </div>
+          <p class="text-xs text-zinc-500 mb-2">Доступные базы для этого ключа (пустой список = для API без <code class="bg-zinc-800 px-1 rounded">rag_db</code> — поиск по <strong>всем</strong> базам):</p>
+          <div id="apiNewKeyRagList" class="space-y-2 max-h-40 overflow-y-auto border border-zinc-800 rounded-xl p-3 bg-zinc-950/50"></div>
+      </div>
+      <div class="rounded-2xl border border-zinc-800 overflow-hidden">
+          <div class="px-5 py-3 bg-zinc-800/80 text-sm font-medium border-b border-zinc-800">Ключи доступа</div>
+          <div id="apiKeysList" class="divide-y divide-zinc-800"></div>
+      </div>
+      </div>
+
+      <div id="api-docs" class="api-tab-content hidden flex-1 min-h-0 overflow-auto space-y-8 text-sm pb-8">
+      <div>
+        <h3 class="text-xl font-semibold mb-2">Базовый URL</h3>
+        <p class="text-zinc-500 mb-2">Текущая панель использует: <code id="apiDocBaseUrl" class="bg-zinc-800 px-2 py-1 rounded-lg text-violet-300">—</code></p>
+      </div>
+      <div class="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <h3 class="text-lg font-semibold mb-3 text-cyan-400">Авторизация</h3>
+        <p class="text-zinc-400 mb-2"><strong class="text-zinc-300">Интеграции (боты, скрипты):</strong> заголовок <code class="bg-zinc-800 px-1 rounded">X-API-Key</code> — только <strong class="text-zinc-300">выданный</strong> ключ из раздела «Ключи» (создаёт администратор панели).</p>
+        <pre class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 text-xs overflow-x-auto text-zinc-300">X-API-Key: &lt;секрет&gt;</pre>
+        <p class="text-zinc-400 mt-4 mb-2"><strong class="text-zinc-300">Веб-панель:</strong> после <code class="bg-zinc-800 px-1 rounded">POST /auth/login</code> передавайте JWT и обязательно <code class="bg-zinc-800 px-1 rounded">X-RAG-Panel: 1</code> (выбор базы в UI).</p>
+        <pre class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 text-xs overflow-x-auto text-zinc-300">Authorization: Bearer &lt;jwt&gt;
+X-RAG-Panel: 1</pre>
+        <p class="text-zinc-500 mt-3 text-xs">Обязательно задайте <code class="bg-zinc-800 px-1 rounded">JWT_SECRET</code> в окружении (в продакшене — длинная случайная строка). Без неё используется небезопасное значение по умолчанию.</p>
+      </div>
+      <div class="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <h3 class="text-lg font-semibold mb-3">Вход в панель и проверка сессии</h3>
+        <p class="text-zinc-500 mb-2"><code class="text-violet-400">POST</code> <code>/auth/login</code> — JSON <code class="bg-zinc-800 px-1 rounded">{"login":"...","password":"..."}</code>. Ответ: <code class="bg-zinc-800 px-1 rounded">token</code>, <code class="bg-zinc-800 px-1 rounded">is_admin</code>, <code class="bg-zinc-800 px-1 rounded">login</code>. Администратор — только пара <code class="bg-zinc-800 px-1 rounded">ADMIN_LOGIN</code> / <code class="bg-zinc-800 px-1 rounded">ADMIN_PASSWORD</code>.</p>
+        <p class="text-zinc-500 mb-2"><code class="text-violet-400">GET</code> <code>/auth/check</code> — те же заголовки, что и для запросов панели (Bearer + <code class="bg-zinc-800 px-1 rounded">X-RAG-Panel</code>) или только <code class="bg-zinc-800 px-1 rounded">X-API-Key</code>. Ответ: <code class="bg-zinc-800 px-1 rounded">ok</code>, <code class="bg-zinc-800 px-1 rounded">is_admin</code>, <code class="bg-zinc-800 px-1 rounded">user</code>, либо для ключа — <code class="bg-zinc-800 px-1 rounded">master</code>, <code class="bg-zinc-800 px-1 rounded">key_id</code>.</p>
+      </div>
+      <div class="rounded-2xl border border-violet-900/40 bg-violet-950/20 p-5">
+        <h3 class="text-lg font-semibold mb-3 text-violet-200">Базы RAG и выданные API-ключи</h3>
+        <ul class="space-y-2 text-zinc-400 list-disc list-inside text-xs sm:text-sm">
+          <li><strong class="text-zinc-300">Веб-панель</strong> отправляет заголовок <code class="bg-zinc-800 px-1 rounded">X-RAG-Panel: 1</code>. В этом режиме приоритет у выбора в выпадающем списке базы сверху: конкретная база или «все базы» — как раньше, без ограничений по привязке ключа.</li>
+          <li><strong class="text-zinc-300">Выданный API-ключ</strong> без <code class="bg-zinc-800 px-1 rounded">X-RAG-Panel</code>: действуют привязки RAG к этому ключу (см. ниже). Отдельного «мастер-ключа» из окружения нет.</li>
+          <li><strong class="text-zinc-300">Выданный ключ, запросы API</strong> (без <code class="bg-zinc-800 px-1 rounded">X-RAG-Panel</code>): если к ключу <strong>ничего не привязано</strong>, чтение/запись без <code class="bg-zinc-800 px-1 rounded">rag_db</code> идёт по <strong>всем</strong> базам. Если привязаны базы — без <code class="bg-zinc-800 px-1 rounded">rag_db</code> чтение по ним (OR); указанный <code class="bg-zinc-800 px-1 rounded">rag_db</code> должен быть среди привязанных.</li>
+          <li><strong class="text-zinc-300">Чтение по API</strong> (несколько баз у ключа, без <code class="bg-zinc-800 px-1 rounded">rag_db</code>): выборка объединяет <strong>все</strong> привязанные базы (OR). Если <code class="bg-zinc-800 px-1 rounded">rag_db</code> указан — только эта база (должна быть в привязках).</li>
+          <li><strong class="text-zinc-300">Запись по API</strong>: при одной привязанной базе <code class="bg-zinc-800 px-1 rounded">rag_db</code> можно не указывать; при нескольких — обязателен (из списка привязанных). Если привязок нет — можно указывать любую целевую <code class="bg-zinc-800 px-1 rounded">rag_db</code> по правилам реестра баз.</li>
+        </ul>
+      </div>
+      <div class="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <h3 class="text-lg font-semibold mb-3">Чат</h3>
+        <ul class="space-y-2 text-zinc-400 list-disc list-inside text-xs sm:text-sm">
+          <li><code class="text-violet-400">POST</code> <code>/chat</code> — JSON: обязательное <code class="bg-zinc-800 px-1 rounded">question</code>; опционально <code class="bg-zinc-800 px-1 rounded">session_id</code> (продолжить диалог — <strong class="text-zinc-300">сохраняйте</strong> <code class="bg-zinc-800 px-1 rounded">session_id</code> из ответа для следующих реплик), <code class="bg-zinc-800 px-1 rounded">variants</code> (1–5), <code class="bg-zinc-800 px-1 rounded">filter</code>, <code class="bg-zinc-800 px-1 rounded">rag_db</code> (можно не передавать: при API-ключе с привязками — поиск по всем привязанным базам OR; одна привязка — та же база), <code class="bg-zinc-800 px-1 rounded">extra_context</code>.</li>
+          <li><code class="text-violet-400">GET</code> <code>/chat/list</code> — список сессий: <code class="bg-zinc-800 px-1 rounded">id</code>, <code class="bg-zinc-800 px-1 rounded">title</code>, <code class="bg-zinc-800 px-1 rounded">last_used</code>, <code class="bg-zinc-800 px-1 rounded">feedback</code> (<code class="bg-zinc-800 px-1 rounded">true</code> / <code class="bg-zinc-800 px-1 rounded">false</code> / <code class="bg-zinc-800 px-1 rounded">null</code>).</li>
+          <li><code class="text-violet-400">POST</code> <code>/chat/create</code> — пустая сессия, в ответе <code class="bg-zinc-800 px-1 rounded">id</code>.</li>
+          <li><code class="text-violet-400">POST</code> <code>/chat/feedback</code> — оценка: <code class="bg-zinc-800 px-1 rounded">session_id</code>, <code class="bg-zinc-800 px-1 rounded">helpful</code> (<code class="bg-zinc-800 px-1 rounded">true</code> / <code class="bg-zinc-800 px-1 rounded">false</code>). Ответ: <code class="bg-zinc-800 px-1 rounded">ok</code>, <code class="bg-zinc-800 px-1 rounded">feedback</code>.</li>
+          <li><code class="text-violet-400">POST</code> <code>/chat/knowledge/qa</code> — пара для RAG (не fine-tune): <code class="bg-zinc-800 px-1 rounded">question</code>, <code class="bg-zinc-800 px-1 rounded">answer</code>; опционально <code class="bg-zinc-800 px-1 rounded">rag_db</code> (не указывать, если у ключа ровно одна привязанная база — подставится автоматически; при нескольких — обязателен), <code class="bg-zinc-800 px-1 rounded">ticket_id</code> (<strong class="text-zinc-300">необязательно</strong> — ID тикета из <em>вашей</em> системы поддержки: CRM, Helpdesk, Jira и т.д.; сервер его не выдаёт), <code class="bg-zinc-800 px-1 rounded">metadata</code>. Ответ: <code class="bg-zinc-800 px-1 rounded">status: queued</code>, <code class="bg-zinc-800 px-1 rounded">job_id</code>.</li>
+        </ul>
+        <p class="text-zinc-500 mt-3 mb-1 text-xs font-medium text-zinc-400">Коды ошибок <code class="bg-zinc-800 px-1 rounded">detail</code> (JSON):</p>
+        <ul class="space-y-1 text-zinc-500 text-xs list-disc list-inside mb-3">
+          <li><code class="bg-zinc-800 px-1 rounded">400</code> — <code class="bg-zinc-800 px-1 rounded">empty_question</code>, <code class="bg-zinc-800 px-1 rounded">empty_session_id</code>, <code class="bg-zinc-800 px-1 rounded">empty_qa</code></li>
+          <li><code class="bg-zinc-800 px-1 rounded">403</code> — <code class="bg-zinc-800 px-1 rounded">moderation_blocked</code></li>
+          <li><code class="bg-zinc-800 px-1 rounded">404</code> — <code class="bg-zinc-800 px-1 rounded">session_not_found</code></li>
+          <li><code class="bg-zinc-800 px-1 rounded">422</code> — <code class="bg-zinc-800 px-1 rounded">no_rag_context</code> (нет данных в базе — LLM не вызывается)</li>
+          <li><code class="bg-zinc-800 px-1 rounded">429</code> — <code class="bg-zinc-800 px-1 rounded">chat_frozen</code> (+ <code class="bg-zinc-800 px-1 rounded">retry_after_sec</code>)</li>
+          <li><code class="bg-zinc-800 px-1 rounded">502</code> — <code class="bg-zinc-800 px-1 rounded">empty_llm_response</code></li>
+        </ul>
+        <p class="text-zinc-500 mt-4 mb-2 text-xs">Пример из бота (Python, выданный API-ключ, одна база <code class="bg-zinc-800 px-1 rounded">support</code>):</p>
+        <pre class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 text-xs overflow-x-auto text-zinc-300">import requests
+
+API = "https://your-host"
+KEY = "rk_...."  # выданный секрет
+
+r = requests.post(
+    f"{API}/chat",
+    headers={"X-API-Key": KEY, "Content-Type": "application/json"},
+    json={
+        "question": "Как оформить возврат?",
+        "session_id": "user-12345",  # опционально: тот же id для цепочки сообщений
+        "rag_db": "support",         # опционально: если у ключа несколько баз — лучше указать. Иначе будут использованы те, которые привязаны к апи-ключу
+        "extra_context": "...",      # опционально: доп. контекст
+    },
+    timeout=120,
+)
+r.raise_for_status()
+data = r.json()
+print(data["answer"])
+print("session_id:", data["session_id"])
+print("feedback:", data.get("feedback"))  # true | false | None</pre>
+        <p class="text-zinc-500 mt-3 mb-2 text-xs">Несколько вариантов ответа (<code class="bg-zinc-800 px-1 rounded">variants: 3</code>):</p>
+        <pre class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 text-xs overflow-x-auto text-zinc-300">curl -sS -X POST "$API/chat" \
+  -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"question":"Как вернуть товар?","variants":3,"rag_db":"support"}'
+# Ответ: answer (первый вариант), answers[{variant, query_used, rag_query, answer}], feedback</pre>
+        <p class="text-zinc-500 mt-3 mb-2 text-xs">Оценка и Q&A от саппорта:</p>
+        <pre class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 text-xs overflow-x-auto text-zinc-300">curl -sS -X POST "$API/chat/feedback" \
+  -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"session_id":"SESSION_UUID","helpful":true}'
+
+curl -sS -X POST "$API/chat/knowledge/qa" \
+  -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"question":"Срок возврата?","answer":"14 дней","rag_db":"support"}'
+# Ответ API: status "pending_review" + pending_id (модерация в панели → вкладка «На проверке»).
+# То же для POST /api/v1/chat/knowledge/qa
+# ticket_id — по желанию, например "48291" из вашей CRM:
+# -d '{"question":"...","answer":"...","rag_db":"support","ticket_id":"48291"}'</pre>
+        <p class="text-zinc-500 mt-3 mb-2 text-xs">Пример через <code class="bg-zinc-800 px-1 rounded">curl</code>:</p>
+        <pre class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 text-xs overflow-x-auto text-zinc-300">curl -sS -X POST "$API/chat" \
+  -H "X-API-Key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"question":"Привет","rag_db":"support","extra_context":"Баланс: 1000, статус: verified"}'</pre>
+        <p class="text-zinc-500 mt-3 text-xs">Ответ <code class="bg-zinc-800 px-1 rounded">POST /chat</code>: <code class="bg-zinc-800 px-1 rounded">session_id</code>, <code class="bg-zinc-800 px-1 rounded">answer</code>, <code class="bg-zinc-800 px-1 rounded">feedback</code> (последняя оценка или <code class="bg-zinc-800 px-1 rounded">null</code>); при <code class="bg-zinc-800 px-1 rounded">variants &gt; 1</code> — также <code class="bg-zinc-800 px-1 rounded">answers[]</code>.</p>
+      </div>
+      <div class="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <h3 class="text-lg font-semibold mb-3">RAG</h3>
+        <ul class="space-y-2 text-zinc-400 list-disc list-inside text-xs sm:text-sm">
+          <li><code class="text-violet-400">POST</code> <code>/rag/add</code>, <code>/rag/add_qa</code>, <code>/rag/add_from_url</code>, <code>/rag/add_from_mongo</code>, <code>/rag/upload</code></li>
+          <li><code class="text-violet-400">POST</code> <code>/rag/search</code> — поиск по коллекции</li>
+          <li><code class="text-violet-400">POST</code> <code>/rag/delete</code>, <code class="text-violet-400">DELETE</code> <code>/rag/delete_document/{id}</code>, <code class="text-violet-400">PUT</code> <code>/rag/update</code></li>
+          <li><code class="text-violet-400">GET</code> <code>/rag/list</code>, <code>/rag/count</code>, <code>/rag/databases</code></li>
+          <li><code class="text-violet-400">GET</code> <code>/rag/queue?page=1&limit=25</code> — пагинация: <code class="bg-zinc-800 px-1 rounded">jobs</code>, <code class="bg-zinc-800 px-1 rounded">total</code>, <code class="bg-zinc-800 px-1 rounded">pages</code></li>
+          <li><code class="text-violet-400">POST</code> <code>/rag/databases</code> — зарегистрировать имя базы; <code class="text-violet-400">DELETE</code> <code>/rag/databases/{name}</code></li>
+          <li><code class="text-violet-400">DELETE</code> <code>/rag/queue/{job_id}</code>, <code class="text-violet-400">POST</code> <code>/rag/queue/{job_id}/retry</code></li>
+          <li><code class="text-violet-400">GET</code> <code>/rag/pending-qa</code>, <code>/rag/pending-qa/count</code> — модерация Q/A из API (только JWT + <code class="bg-zinc-800 px-1 rounded">X-RAG-Panel: 1</code>)</li>
+          <li><code class="text-violet-400">POST</code> <code>/rag/pending-qa/{id}/approve</code>, <code>/reject</code> — после approve пара уходит в очередь индексации</li>
+        </ul>
+      </div>
+      <div class="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <h3 class="text-lg font-semibold mb-3">Конфиг и промпт</h3>
+        <ul class="space-y-2 text-zinc-400 list-disc list-inside">
+          <li><code class="text-violet-400">GET</code> / <code class="text-violet-400">POST</code> <code>/config</code>, <code class="text-violet-400">POST</code> <code>/config/reset</code></li>
+          <li><code class="text-violet-400">GET</code> / <code class="text-violet-400">POST</code> <code>/prompt</code> (тело — plain text)</li>
+        </ul>
+      </div>
+      <div class="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <h3 class="text-lg font-semibold mb-3">Память и логи</h3>
+        <ul class="space-y-2 text-zinc-400 list-disc list-inside">
+          <li><code class="text-violet-400">GET</code> / <code class="text-violet-400">DELETE</code> <code>/memory/{session_id}</code></li>
+          <li><code class="text-violet-400">GET</code> <code>/logs?page=1&limit=50&kind=chat</code> — пагинация; <code class="bg-zinc-800 px-1 rounded">kind</code>: <code class="bg-zinc-800 px-1 rounded">chat</code>, <code class="bg-zinc-800 px-1 rounded">moderation</code>, <code class="bg-zinc-800 px-1 rounded">chat_feedback</code>, …</li>
+        </ul>
+      </div>
+      <div class="rounded-2xl border border-amber-900/40 bg-amber-950/20 p-5">
+        <h3 class="text-lg font-semibold mb-3 text-amber-200">Ключи API (только администратор)</h3>
+        <ul class="space-y-2 text-amber-100/80 list-disc list-inside text-xs sm:text-sm">
+          <li><code class="text-violet-300">GET</code> <code>/api/keys</code> — список: <code class="bg-black/30 px-1 rounded">id</code>, <code class="bg-black/30 px-1 rounded">name</code>, <code class="bg-black/30 px-1 rounded">rag_databases</code></li>
+          <li><code class="text-violet-300">POST</code> <code>/api/keys</code> — JSON <code class="bg-black/30 px-1 rounded">{"name":"...","rag_databases":["db1","db2"]}</code>. Ответ: одноразовое поле <code class="bg-black/30 px-1 rounded">key</code>. Только JWT администратора (Bearer).</li>
+          <li><code class="text-violet-300">PUT</code> <code>/api/keys/{id}/rag-databases</code> — любой авторизованный актёр (JWT панели или любой валидный <code class="bg-black/30 px-1 rounded">X-API-Key</code>) может менять привязку баз у <strong>любого</strong> ключа</li>
+          <li><code class="text-violet-300">DELETE</code> <code>/api/keys/{id}</code> — только JWT администратора</li>
+        </ul>
+      </div>
+      <div class="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <h3 class="text-lg font-semibold mb-3">MongoDB</h3>
+        <p class="text-zinc-500"><code class="text-violet-400">POST</code> <code>/mongo/list</code> — тело <code class="bg-zinc-800 px-1 rounded">skip</code>, <code class="bg-zinc-800 px-1 rounded">limit</code>, опционально <code class="bg-zinc-800 px-1 rounded">rag_db</code> (для импорта в RAG действуют те же правила, что и для записи)</p>
+      </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+
+  // ================== AUTO-CONFIG BASE_URL ==================
+  function getDefaultBaseUrl() {
+    // Если страница открыта через http/https — берём origin
+    if (window.location.protocol.startsWith('http')) {
+        return window.location.origin;  // например: "http://127.0.0.1:8000"
+    }
+    // Если открыт как file:// — fallback на localhost
+    return 'http://127.0.0.1:8000';
+  }
+
+   // Инициализация: localStorage → или авто-детект → или дефолт
+  let BASE_URL = localStorage.getItem('ragBaseUrl') || getDefaultBaseUrl();
+  let PANEL_JWT = localStorage.getItem('ragPanelJwt') || '';
+  let API_KEY = localStorage.getItem('ragApiKey') || '';
+  let isAdminSession = false;
+  let sessionKeyId = null;
+  let authPollTimer = null;
+  let logsState = { page: 1, limit: 25, kind: '' };
+  let logsLastItems = [];
+  let allRagDbNamesForApiKeys = [];
+  let apiKeysListCache = [];
+  // Сохраняем авто-детект в localStorage, чтобы пользователь мог потом переопределить
+  if (!localStorage.getItem('ragBaseUrl')) {
+    localStorage.setItem('ragBaseUrl', BASE_URL);
+  }
+  let currentSessionId = null;
+  let currentChatFeedback = null;
+  let sessions = JSON.parse(localStorage.getItem('ragSessions') || '[]');
+
+  const THEME_STORAGE_KEY = 'ragPanelTheme';
+  let ragQueueState = { page: 1, limit: 5, pages: 1, total: 0 };
+  let autoRefreshState = { page: 1, limit: 5, pages: 1, total: 0 };
+  let ragQueuePollTick = 0;
+
+  function applyTheme(mode) {
+    const light = mode === 'light';
+    document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark');
+    localStorage.setItem(THEME_STORAGE_KEY, light ? 'light' : 'dark');
+    const icon = document.getElementById('themeToggleIcon');
+    const label = document.getElementById('themeToggleLabel');
+    if (icon) {
+      icon.className = light
+        ? 'fa-solid fa-moon w-5 text-violet-500'
+        : 'fa-solid fa-sun w-5 text-amber-400';
+    }
+    if (label) label.textContent = light ? 'Тёмная тема' : 'Светлая тема';
+  }
+
+  function toggleTheme() {
+    const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    applyTheme(cur === 'light' ? 'dark' : 'light');
+  }
+
+  function initTheme() {
+    const s = localStorage.getItem(THEME_STORAGE_KEY);
+    applyTheme(s === 'light' ? 'light' : 'dark');
+  }
+
+  function api(path) { return BASE_URL + path; }
+
+  function authHeadersPlain() {
+    const h = { 'X-RAG-Panel': '1' };
+    if (PANEL_JWT) h['Authorization'] = 'Bearer ' + PANEL_JWT;
+    else if (API_KEY) h['X-API-Key'] = API_KEY;
+    return h;
+  }
+
+  function headers() {
+    return { 'Content-Type': 'application/json', ...authHeadersPlain() };
+  }
+
+  // ——— Глобальный индикатор загрузки (модалка + опционально кнопка) ———
+  let globalLoadingDepth = 0;
+  function showLoadingModal(title, subtitle) {
+    globalLoadingDepth++;
+    const modal = document.getElementById('globalLoadingModal');
+    document.getElementById('globalLoadingTitle').textContent = title || 'Загрузка';
+    document.getElementById('globalLoadingSub').textContent = subtitle || 'Пожалуйста, подождите…';
+    modal.classList.remove('hidden');
+  }
+  function hideLoadingModal() {
+    globalLoadingDepth = Math.max(0, globalLoadingDepth - 1);
+    if (globalLoadingDepth === 0) {
+      document.getElementById('globalLoadingModal').classList.add('hidden');
+    }
+  }
+  async function runWithLoading(title, subtitle, fn, buttonEl = null) {
+    let prevHtml = null;
+    let prevDisabled = null;
+    if (buttonEl) {
+      prevHtml = buttonEl.innerHTML;
+      prevDisabled = buttonEl.disabled;
+      buttonEl.disabled = true;
+      buttonEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    }
+    showLoadingModal(title, subtitle);
+    try {
+      return await fn();
+    } finally {
+      hideLoadingModal();
+      if (buttonEl) {
+        buttonEl.disabled = prevDisabled;
+        buttonEl.innerHTML = prevHtml;
+      }
+    }
+  }
+
+  let ragQueuePollTimer = null;
+  let pendingQaPollTimer = null;
+  let pendingQaState = { page: 1, limit: 10, pages: 1, total: 0 };
+
+  const RAG_DB_STORAGE_KEY = 'ragSelectedDb';
+
+  function getRagDbForApi() {
+    const v = document.getElementById('ragDbSelect')?.value;
+    if (!v || v === '__all__') return undefined;
+    return v;
+  }
+
+  async function refreshRagDatabasesFromServer() {
+    const sel = document.getElementById('ragDbSelect');
+    if (!sel) return;
+    const prev = localStorage.getItem(RAG_DB_STORAGE_KEY) || sel.value || '__all__';
+    try {
+      const res = await fetch(api('/rag/databases'), { headers: headers() });
+      if (!res.ok) throw new Error('databases');
+      const data = await res.json();
+      const list = data.databases || [];
+      sel.innerHTML = '<option value="__all__">Все базы</option>';
+      list.forEach(name => {
+        const o = document.createElement('option');
+        o.value = name;
+        o.textContent = name;
+        sel.appendChild(o);
+      });
+      if (prev !== '__all__' && list.includes(prev)) sel.value = prev;
+      else sel.value = '__all__';
+    } catch (e) {
+      console.warn('Список баз не загружен', e);
+    }
+  }
+
+  function openRagDbModal() {
+    document.getElementById('ragDbModal').classList.remove('hidden');
+    renderRagDbModalList();
+  }
+  function closeRagDbModal() {
+    document.getElementById('ragDbModal').classList.add('hidden');
+  }
+
+  async function renderRagDbModalList() {
+    const ul = document.getElementById('ragDbModalList');
+    ul.innerHTML = '<li class="text-zinc-500 text-xs px-2 py-2">Загрузка…</li>';
+    try {
+      const res = await fetch(api('/rag/databases'), { headers: headers() });
+      const data = await res.json();
+      const list = data.databases || [];
+      if (!list.length) {
+        ul.innerHTML = '<li class="text-zinc-500 text-xs px-2 py-2">Список пуст — добавьте имя базы.</li>';
+        return;
+      }
+      ul.innerHTML = '';
+      list.forEach(name => {
+        const li = document.createElement('li');
+        li.className = 'flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-zinc-800/80';
+        li.innerHTML = `<span class="font-mono text-xs truncate">${escapeHtml(name)}</span>
+          <button type="button" class="text-red-400 hover:text-red-300 text-xs px-2 py-1">Удалить</button>`;
+        li.querySelector('button').onclick = () => removeRagDatabase(name);
+        ul.appendChild(li);
+      });
+    } catch (e) {
+      ul.innerHTML = '<li class="text-red-400 text-xs">Ошибка загрузки</li>';
+    }
+  }
+
+  function escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s == null ? '' : String(s);
+    return d.innerHTML;
+  }
+  function nl2brEscaped(s) {
+    return escapeHtml(s).replace(/\n/g, '<br>');
+  }
+
+  async function addRagDatabase() {
+    const inp = document.getElementById('ragDbNewName');
+    const name = (inp.value || '').trim();
+    if (!name) return;
+    await runWithLoading('База данных', 'Добавление…', async () => {
+      const res = await fetch(api('/rag/databases'), {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ name }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || 'Не удалось добавить');
+        return;
+      }
+      inp.value = '';
+      await refreshRagDatabasesFromServer();
+      renderRagDbModalList();
+    });
+  }
+
+  async function removeRagDatabase(name) {
+    if (!confirm(`Убрать «${name}» из списка?`)) return;
+    await runWithLoading('База данных', 'Удаление из списка…', async () => {
+      const res = await fetch(api('/rag/databases/' + encodeURIComponent(name)), {
+        method: 'DELETE',
+        headers: headers(),
+      });
+      if (!res.ok) {
+        alert('Ошибка удаления');
+        return;
+      }
+      await refreshRagDatabasesFromServer();
+      if (document.getElementById('ragDbSelect').value === name) {
+        document.getElementById('ragDbSelect').value = '__all__';
+        localStorage.setItem(RAG_DB_STORAGE_KEY, '__all__');
+      }
+      renderRagDbModalList();
+      if (document.getElementById('ragSection') && !document.getElementById('ragSection').classList.contains('hidden')) {
+        if (typeof loadRagDocuments === 'function') loadRagDocuments();
+      }
+    });
+  }
+
+  function formatApiErrorDetail(detail) {
+    if (!detail) return 'Неизвестная ошибка';
+    if (typeof detail === 'string') return detail;
+    if (typeof detail === 'object' && detail.message) {
+      return (detail.code ? '[' + detail.code + '] ' : '') + detail.message;
+    }
+    return JSON.stringify(detail);
+  }
+
+  function setChatFeedbackUI(feedback) {
+    currentChatFeedback = feedback === true ? true : feedback === false ? false : null;
+    const like = document.getElementById('chatLikeBtn');
+    const dislike = document.getElementById('chatDislikeBtn');
+    if (!like || !dislike) return;
+    like.classList.remove('is-like', 'is-dislike');
+    dislike.classList.remove('is-like', 'is-dislike');
+    if (currentChatFeedback === true) like.classList.add('is-like');
+    if (currentChatFeedback === false) dislike.classList.add('is-dislike');
+  }
+
+  async function submitChatFeedback(helpful) {
+    if (!currentSessionId) return alert('Сначала отправьте сообщение в чат');
+    const res = await fetch(api('/chat/feedback'), {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ session_id: currentSessionId, helpful: !!helpful }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      alert('❌ ' + formatApiErrorDetail(data.detail));
+      return;
+    }
+    setChatFeedbackUI(data.feedback);
+    const s = sessions.find((x) => x.id === currentSessionId);
+    if (s) s.feedback = data.feedback === true ? true : data.feedback === false ? false : null;
+    renderChatList();
+  }
+
+  // ================== ЧАТЫ ==================
+  function renderChatList() {
+    const container = document.getElementById('chatList');
+    container.innerHTML = `
+      <div class="chat-list-header px-3 pb-2 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">Чаты</div>`;
+    if (sessions.length === 0) {
+      container.innerHTML += `<div class="text-zinc-500 text-center text-sm py-10 px-4 leading-relaxed">Пока нет чатов.<br><span class="text-zinc-600 text-xs">Создайте новый — кнопка выше.</span></div>`;
+      return;
+    }
+    sessions.forEach(s => {
+      const isActive = s.id === currentSessionId;
+      const div = document.createElement('div');
+      div.className = `chat-row group px-3 py-2.5 mx-1 rounded-xl flex gap-3 items-start cursor-pointer ${isActive ? 'chat-row-active' : ''}`;
+      const title = (s.lastQ || 'Новый чат').trim();
+      const short = title.length > 42 ? title.substring(0, 42) + '…' : title;
+      div.innerHTML = `
+        <div class="w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center text-sm font-semibold ${isActive ? 'bg-violet-600 text-white' : 'bg-zinc-800 text-zinc-400'}">
+          ${(title[0] || '?').toUpperCase()}
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="chat-row-title text-sm text-zinc-300 truncate leading-snug">${escapeHtml(short)}</div>
+          <div class="text-[11px] text-zinc-600 mt-0.5 flex items-center gap-2">
+            <span>${new Date(s.ts).toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+            ${s.feedback === true ? '<span class="text-emerald-500" title="Помогло">👍</span>' : ''}
+            ${s.feedback === false ? '<span class="text-rose-400" title="Не помогло">👎</span>' : ''}
+          </div>
+        </div>
+        <button type="button" class="del-chat p-1.5 rounded-lg text-zinc-600 hover:text-red-400 hover:bg-red-950/40 opacity-0 group-hover:opacity-100 transition" title="Удалить чат">
+          <i class="fa-solid fa-trash-can text-xs"></i>
+        </button>`;
+      div.querySelector('.del-chat').onclick = (e) => {
+        e.stopPropagation();
+        deleteChat(s.id);
+      };
+      div.onclick = () => loadChat(s.id);
+      container.appendChild(div);
+    });
+  }
+
+  async function loadChatsFromServer() {
+  try {
+    const res = await fetch(api('/chat/list'), { headers: headers() });
+    if (!res.ok) throw new Error('Failed to load chats');
+    
+    const serverChats = await res.json();
+    
+    // Обновляем глобальный массив sessions
+    sessions = serverChats.map(chat => ({
+      id: chat.id,
+      lastQ: chat.title || "Новый чат",
+      ts: chat.last_used * 1000,
+      feedback: chat.feedback === true ? true : chat.feedback === false ? false : null,
+    }));
+
+    renderChatList();
+  } catch (e) {
+    console.error("Не удалось загрузить чаты с сервера", e);
+    // Если сервер не отвечает — оставляем localStorage как fallback
+  }
+  }
+
+
+
+  function addToSessionList(id, lastQ) {
+    const existing = sessions.find(s => s.id === id);
+    if (existing) {
+      existing.lastQ = lastQ;
+      existing.ts = Date.now();
+    } else {
+      sessions.unshift({ id, lastQ, ts: Date.now(), feedback: currentChatFeedback });
+    }
+    renderChatList();
+  }
+
+  async function loadChat(id) {
+    showSection('chat');
+    currentSessionId = id;
+    document.getElementById('currentChatTitle').textContent = `Чат #${id.slice(0, 8)}`;
+    const box = document.getElementById('chatBox');
+    box.innerHTML = '';
+    const res = await fetch(api(`/memory/${id}`), { headers: headers() });
+    const history = await res.json();
+    history.forEach(h => {
+      box.innerHTML += `<div class="flex justify-end"><div class="message user-msg px-5 py-3 whitespace-pre-wrap">${escapeHtml(h.q)}</div></div>`;
+      box.innerHTML += `<div class="flex justify-start"><div class="message bot-msg px-5 py-3 whitespace-pre-wrap">${nl2brEscaped(h.a)}</div></div>`;
+    });
+    box.scrollTop = box.scrollHeight;
+    const s = sessions.find((x) => x.id === id);
+    setChatFeedbackUI(s ? s.feedback : null);
+    renderChatList();
+  }
+
+  async function newChat() {
+    const btn = document.getElementById('newChatBtn');
+    try {
+        await runWithLoading('Новый чат', 'Создаём сессию…', async () => {
+        const res = await fetch(api('/chat/create'), {
+        method: 'POST',
+        headers: headers()
+        });
+
+        if (!res.ok) throw new Error('Failed to create chat');
+
+        const data = await res.json();
+        currentSessionId = data.id;
+        setChatFeedbackUI(null);
+
+        await loadChatsFromServer();
+
+        await loadChat(currentSessionId);
+        }, btn);
+    } catch (e) {
+        console.error(e);
+        alert("Не удалось создать новый чат");
+    }
+  }
+  
+
+  async function deleteChat(id) {
+    if (!confirm('Удалить чат навсегда?')) return;
+
+    try {
+        await runWithLoading('Удаление чата', '…', async () => {
+        await fetch(api(`/memory/${id}`), { method: 'DELETE', headers: headers() });
+        await loadChatsFromServer();
+
+        if (currentSessionId === id) {
+        if (sessions.length > 0) {
+            await loadChat(sessions[0].id);
+        } else {
+            await newChat();
+        }
+        }
+        });
+    } catch (e) {
+        console.error(e);
+        alert("Ошибка при удалении чата");
+    }
+  }
+
+  // ================== ОТПРАВКА ЧАТА (session_id генерируется бэкендом) ==================
+async function sendChat() {
+  const q = document.getElementById('question').value.trim();
+  if (!q) return;
+
+  const box = document.getElementById('chatBox');
+  const sendBtn = document.getElementById('sendChatBtn');
+  box.innerHTML += `<div class="flex justify-end"><div class="message user-msg px-5 py-3 whitespace-pre-wrap">${escapeHtml(q)}</div></div>`;
+  setTimeout(() => {
+    box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+  }, 50);
+
+  const thinkingId = 'think-' + Date.now();
+  box.innerHTML += `<div id="${thinkingId}" class="flex justify-start"><div class="message bot-msg px-5 py-3 flex items-center gap-3 text-zinc-400"><i class="fa-solid fa-spinner fa-spin text-violet-400"></i><span>Готовим ответ…</span></div></div>`;
+  box.scrollTop = box.scrollHeight;
+
+  const prevSend = sendBtn ? sendBtn.innerHTML : '';
+  if (sendBtn) {
+    sendBtn.disabled = true;
+    sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+  }
+
+  const removeThinking = () => {
+    const el = document.getElementById(thinkingId);
+    if (el) el.remove();
+  };
+
+  try {
+    const payload = { question: q };
+    if (currentSessionId) payload.session_id = currentSessionId;
+    const db = getRagDbForApi();
+    if (db) payload.rag_db = db;
+
+    const res = await fetch(api('/chat'), {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify(payload)
+    });
+
+    removeThinking();
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      box.innerHTML += `<div class="flex justify-start"><div class="message bot-msg px-5 py-3 border border-red-900/50 bg-red-950/30 text-red-300 text-sm">Ошибка: ${escapeHtml(formatApiErrorDetail(err.detail || err))}</div></div>`;
+      box.scrollTop = box.scrollHeight;
+      return;
+    }
+
+    const data = await res.json();
+    currentSessionId = data.session_id;
+
+    document.getElementById('currentChatTitle').textContent = `Чат #${currentSessionId.slice(0, 8)}…`;
+
+    box.innerHTML += `<div class="flex justify-start"><div class="message bot-msg px-5 py-3 whitespace-pre-wrap">${nl2brEscaped(data.answer)}</div></div>`;
+    box.scrollTop = box.scrollHeight;
+
+    setChatFeedbackUI(data.feedback);
+    const sess = sessions.find((x) => x.id === currentSessionId);
+    if (sess) sess.feedback = data.feedback === true ? true : data.feedback === false ? false : null;
+    addToSessionList(currentSessionId, q);
+    document.getElementById('question').value = '';
+  } catch (e) {
+    removeThinking();
+    box.innerHTML += `<div class="flex justify-start"><div class="message bot-msg px-5 py-3 border border-red-900/50 bg-red-950/30 text-red-300 text-sm">Ошибка соединения</div></div>`;
+    box.scrollTop = box.scrollHeight;
+  } finally {
+    if (sendBtn) {
+      sendBtn.disabled = false;
+      sendBtn.innerHTML = prevSend;
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+  // ================== RAG ==================
+  async function ragAdd() {
+    const text = document.getElementById('addText').value.trim();
+    if (!text) return alert('Текст обязателен!');
+    let metadata = {};
+    try { metadata = JSON.parse(document.getElementById('addMetadata').value || '{}'); } catch { return alert('Неверный JSON metadata'); }
+    const id = document.getElementById('addId').value.trim() || undefined;
+    const payload = { text, metadata };
+    if (id) payload.id = id;
+    const db = getRagDbForApi();
+    if (db) payload.rag_db = db;
+
+    const btn = document.getElementById('addTextBtn');
+    try {
+      await runWithLoading('Добавление в RAG', 'Задача ставится в очередь…', async () => {
+        const res = await fetch(api('/rag/add'), { method: 'POST', headers: headers(), body: JSON.stringify(payload) });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          alert(`✅ ${data.message || 'В очереди'}\njob_id: ${data.job_id || '—'}`);
+          document.getElementById('addText').value = '';
+        } else {
+          alert(`Ошибка: ${JSON.stringify(data.detail || data)}`);
+        }
+      }, btn);
+    } catch (e) {
+      alert('Ошибка сети');
+    }
+  }
+
+  function switchRagTab(tabName) {
+    if (ragQueuePollTimer) {
+      clearInterval(ragQueuePollTimer);
+      ragQueuePollTimer = null;
+    }
+    if (pendingQaPollTimer) {
+      clearInterval(pendingQaPollTimer);
+      pendingQaPollTimer = null;
+    }
+
+    document.querySelectorAll('#ragSection .rag-tab-content')
+        .forEach(el => el.classList.add('hidden'));
+
+    document.querySelectorAll('[id^="rag-tab-"]').forEach(el => {
+        el.classList.remove('active', 'bg-violet-600/20', 'text-violet-400', 'border', 'border-violet-500/30');
+        el.classList.add('hover:bg-zinc-800', 'text-zinc-400');
+    });
+
+    document.getElementById(`rag-${tabName}`).classList.remove('hidden');
+
+    const tab = document.getElementById(`rag-tab-${tabName}`);
+    if (tab) {
+      tab.classList.add('active', 'bg-violet-600/20', 'text-violet-400', 'border', 'border-violet-500/30');
+      tab.classList.remove('hover:bg-zinc-800', 'text-zinc-400');
+    }
+
+    if (tabName === 'queue') {
+      ragQueueState.page = 1;
+      const ps = document.getElementById('ragQueuePageSize');
+      if (ps) ragQueueState.limit = parseInt(ps.value, 10) || 20;
+      loadRagQueue();
+      loadAutoRefreshSources();
+      ragQueuePollTimer = setInterval(() => {
+        loadRagQueue({ silentPoll: true });
+        ragQueuePollTick += 1;
+        if (ragQueuePollTick % 3 === 0) loadAutoRefreshSources({ silentPoll: true });
+      }, 4000);
+    }
+    if (tabName === 'approval') {
+      pendingQaState.page = 1;
+      loadPendingQa();
+      refreshPendingQaBadge();
+      pendingQaPollTimer = setInterval(() => {
+        loadPendingQa({ silentPoll: true });
+        refreshPendingQaBadge();
+      }, 5000);
+    }
+  }
+
+  function updatePendingQaBadge(count) {
+    const badge = document.getElementById('pendingQaBadge');
+    if (!badge) return;
+    const n = Number(count) || 0;
+    if (n > 0) {
+      badge.textContent = n > 99 ? '99+' : String(n);
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+
+  async function refreshPendingQaBadge() {
+    try {
+      const res = await fetch(api('/rag/pending-qa/count'), { headers: headers() });
+      if (!res.ok) return;
+      const data = await res.json();
+      updatePendingQaBadge(data.count);
+    } catch (_) {}
+  }
+
+  function pendingQaGoPage(delta) {
+    const n = pendingQaState.page + delta;
+    if (n < 1 || n > pendingQaState.pages) return;
+    pendingQaState.page = n;
+    loadPendingQa();
+  }
+
+  function renderPendingQaCard(item) {
+    const created = item.created_at
+      ? new Date(item.created_at * 1000).toLocaleString('ru-RU')
+      : '—';
+    const meta = item.metadata && typeof item.metadata === 'object' ? item.metadata : {};
+    const metaKeys = Object.keys(meta).filter((k) => !['source', 'ticket_id', 'created_by'].includes(k));
+    const metaExtra = metaKeys.length
+      ? `<details class="mt-3 text-xs"><summary class="text-zinc-500 cursor-pointer hover:text-zinc-400">Доп. metadata</summary><pre class="mt-2 p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-400 overflow-x-auto">${escapeHtml(JSON.stringify(meta, null, 2))}</pre></details>`
+      : '';
+    const ticket = item.ticket_id || meta.ticket_id;
+    return `
+      <article class="rounded-2xl border border-zinc-800/90 bg-zinc-900/80 overflow-hidden shadow-lg shadow-black/20 ring-1 ring-white/5" data-pending-id="${escapeHtml(item.id)}">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-zinc-800/80 bg-gradient-to-r from-amber-950/30 to-transparent">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/25 font-medium">${escapeHtml(item.source || 'api')}</span>
+            ${item.rag_db ? `<span class="px-2 py-0.5 rounded-lg bg-violet-500/10 text-violet-300 border border-violet-500/20 font-mono">${escapeHtml(item.rag_db)}</span>` : ''}
+            ${ticket ? `<span class="text-zinc-500">тикет <span class="text-zinc-300 font-mono">${escapeHtml(String(ticket))}</span></span>` : ''}
+          </div>
+          <span class="text-[11px] text-zinc-500">${created}${item.created_by ? ' · ' + escapeHtml(item.created_by) : ''}</span>
+        </div>
+        <div class="p-5 grid gap-4 md:grid-cols-2">
+          <label class="block">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-500/90 mb-1.5 block">Вопрос</span>
+            <textarea id="pq-q-${item.id}" rows="4" class="w-full bg-zinc-950 border border-zinc-700/80 rounded-xl p-3 text-sm text-zinc-100 focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/30 outline-none resize-y min-h-[5rem]">${escapeHtml(item.question || '')}</textarea>
+          </label>
+          <label class="block">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-sky-500/90 mb-1.5 block">Ответ</span>
+            <textarea id="pq-a-${item.id}" rows="4" class="w-full bg-zinc-950 border border-zinc-700/80 rounded-xl p-3 text-sm text-zinc-100 focus:border-sky-500/50 focus:ring-1 focus:ring-sky-500/30 outline-none resize-y min-h-[5rem]">${escapeHtml(item.answer || '')}</textarea>
+          </label>
+        </div>
+        ${metaExtra}
+        <div class="px-5 pb-5 flex flex-wrap gap-2 justify-end">
+          <button type="button" onclick="rejectPendingQa('${item.id}')" class="px-5 py-2.5 rounded-xl text-sm bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-zinc-300 transition">
+            <i class="fa-solid fa-xmark mr-1.5"></i> Отклонить
+          </button>
+          <button type="button" onclick="approvePendingQa('${item.id}')" class="px-5 py-2.5 rounded-xl text-sm bg-emerald-600 hover:bg-emerald-500 text-white font-medium shadow-lg shadow-emerald-900/30 transition">
+            <i class="fa-solid fa-check mr-1.5"></i> Подтвердить в RAG
+          </button>
+        </div>
+      </article>`;
+  }
+
+  async function loadPendingQa(opts) {
+    const silentPoll = opts && opts.silentPoll;
+    const list = document.getElementById('pendingQaList');
+    const btn = document.getElementById('pendingQaRefreshBtn');
+    const info = document.getElementById('pendingQaPagerInfo');
+    const prev = document.getElementById('pendingQaPrevBtn');
+    const next = document.getElementById('pendingQaNextBtn');
+    if (!list) return;
+    if (!silentPoll && btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    }
+    try {
+      const params = new URLSearchParams({
+        status: 'pending',
+        page: String(pendingQaState.page),
+        limit: String(pendingQaState.limit),
+      });
+      const res = await fetch(api('/rag/pending-qa?' + params.toString()), { headers: headers() });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        forceLogout('Сессия недействительна');
+        return;
+      }
+      if (!res.ok) {
+        list.innerHTML = `<div class="p-8 text-rose-400 text-sm">${escapeHtml(data.detail || 'Ошибка загрузки')}</div>`;
+        return;
+      }
+      const items = data.items || [];
+      pendingQaState.pages = Math.max(1, data.pages || 1);
+      pendingQaState.total = data.total ?? 0;
+      updatePendingQaBadge(pendingQaState.total);
+      if (info) {
+        info.textContent = pendingQaState.total
+          ? `Страница ${pendingQaState.page} из ${pendingQaState.pages} · ожидают: ${pendingQaState.total}`
+          : 'Нет записей на проверке';
+      }
+      if (prev) prev.disabled = pendingQaState.page <= 1;
+      if (next) next.disabled = pendingQaState.page >= pendingQaState.pages;
+      if (!items.length) {
+        list.innerHTML = `
+          <div class="flex flex-col items-center justify-center py-16 px-6 rounded-2xl border border-dashed border-zinc-700/80 bg-zinc-950/50">
+            <i class="fa-solid fa-inbox text-4xl text-zinc-600 mb-4"></i>
+            <p class="text-zinc-400 text-sm">Нет пар Q/A, ожидающих подтверждения</p>
+            <p class="text-zinc-600 text-xs mt-2 text-center max-w-md">Новые записи появятся после вызова API интеграции без заголовка панели.</p>
+          </div>`;
+        return;
+      }
+      list.innerHTML = items.map(renderPendingQaCard).join('');
+    } catch (e) {
+      list.innerHTML = `<div class="p-8 text-rose-400 text-sm">${escapeHtml(e.message || String(e))}</div>`;
+    } finally {
+      if (!silentPoll && btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Обновить';
+      }
+    }
+  }
+
+  async function approvePendingQa(id) {
+    const qEl = document.getElementById('pq-q-' + id);
+    const aEl = document.getElementById('pq-a-' + id);
+    const question = (qEl && qEl.value || '').trim();
+    const answer = (aEl && aEl.value || '').trim();
+    if (!question || !answer) return alert('Вопрос и ответ не могут быть пустыми');
+    if (!confirm('Подтвердить и поставить в очередь индексации RAG?')) return;
+    await runWithLoading('Модерация', 'Подтверждение…', async () => {
+      const res = await fetch(api('/rag/pending-qa/' + encodeURIComponent(id) + '/approve'), {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ question, answer }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert('❌ ' + formatApiErrorDetail(data.detail || data));
+        return;
+      }
+      alert(`✅ ${data.message || 'В очереди'}\njob_id: ${data.job_id || '—'}`);
+      await loadPendingQa();
+      await refreshPendingQaBadge();
+    });
+  }
+
+  async function rejectPendingQa(id) {
+    if (!confirm('Отклонить эту пару? Она не попадёт в RAG.')) return;
+    await runWithLoading('Модерация', 'Отклонение…', async () => {
+      const res = await fetch(api('/rag/pending-qa/' + encodeURIComponent(id) + '/reject'), {
+        method: 'POST',
+        headers: headers(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert('❌ ' + formatApiErrorDetail(data.detail || data));
+        return;
+      }
+      await loadPendingQa();
+      await refreshPendingQaBadge();
+    });
+  }
+
+  function onRagQueuePageSizeChange() {
+    const ps = document.getElementById('ragQueuePageSize');
+    ragQueueState.limit = parseInt(ps && ps.value, 10) || 20;
+    ragQueueState.page = 1;
+    loadRagQueue();
+  }
+
+  function onAutoRefreshPageSizeChange() {
+    const ps = document.getElementById('autoRefreshPageSize');
+    autoRefreshState.limit = parseInt(ps && ps.value, 10) || 5;
+    autoRefreshState.page = 1;
+    loadAutoRefreshSources();
+  }
+
+  function autoRefreshGoPage(delta) {
+    const n = autoRefreshState.page + delta;
+    if (n < 1 || n > autoRefreshState.pages) return;
+    autoRefreshState.page = n;
+    loadAutoRefreshSources();
+  }
+
+  function ragQueueGoPage(delta) {
+    const n = ragQueueState.page + delta;
+    if (n < 1 || n > ragQueueState.pages) return;
+    ragQueueState.page = n;
+    loadRagQueue();
+  }
+
+  async function ragSearch() {
+    const query = document.getElementById('searchQuery').value.trim();
+    if (!query) return;
+    await runWithLoading('Поиск в RAG', 'Выполняется поиск…', async () => {
+      const body = { query };
+      const db = getRagDbForApi();
+      if (db) body.rag_db = db;
+      const res = await fetch(api('/rag/search'), { method: 'POST', headers: headers(), body: JSON.stringify(body) });
+      const data = await res.json();
+      document.getElementById('searchResult').textContent = JSON.stringify(data, null, 2);
+    });
+  }
+
+  async function ragDelete() {
+    const ids = document.getElementById('deleteIds').value.split(',').map(i => i.trim()).filter(Boolean);
+    if (!ids.length) return alert('Укажите ID');
+    await runWithLoading('Удаление', 'Удаляем точки из Qdrant…', async () => {
+      const res = await fetch(api('/rag/delete'), { method: 'POST', headers: headers(), body: JSON.stringify(ids) });
+      if (res.ok) alert('✅ Удалено');
+      else alert('Ошибка удаления');
+    });
+  }
+
+  function formatQueueStatus(st) {
+    const map = { pending: 'ожидание', processing: 'обработка', done: 'готово', failed: 'ошибка', cancelled: 'отменено' };
+    return map[st] || st;
+  }
+
+  async function loadRagQueue(opts) {
+    const silentPoll = opts && opts.silentPoll;
+    const box = document.getElementById('ragQueueTable');
+    const btn = document.getElementById('ragQueueRefreshBtn');
+    const info = document.getElementById('ragQueuePagerInfo');
+    const prev = document.getElementById('ragQueuePrevBtn');
+    const next = document.getElementById('ragQueueNextBtn');
+    if (!silentPoll && btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    }
+    try {
+      const params = new URLSearchParams({
+        page: String(ragQueueState.page),
+        limit: String(ragQueueState.limit),
+      });
+      const res = await fetch(api('/rag/queue?' + params.toString()), { headers: headers() });
+      const data = await res.json();
+      ragQueueState.pages = Math.max(1, data.pages || 1);
+      ragQueueState.total = data.total ?? 0;
+      const pg = data.page || 1;
+      const jobs = data.jobs || [];
+
+      if (info) {
+        if (!ragQueueState.total) {
+          info.textContent = 'Нет задач';
+        } else {
+          info.textContent = `Страница ${pg} из ${ragQueueState.pages} · всего: ${ragQueueState.total}`;
+        }
+      }
+      if (prev) prev.disabled = pg <= 1;
+      if (next) next.disabled = pg >= ragQueueState.pages;
+
+      if (!ragQueueState.total) {
+        box.innerHTML = '<div class="p-8 text-center text-zinc-500 text-sm">Очередь пуста</div>';
+        return;
+      }
+      if (!jobs.length) {
+        box.innerHTML =
+          '<div class="p-8 text-center text-zinc-500 text-sm">На этой странице нет записей — перейдите назад</div>';
+        return;
+      }
+      let html = `<table class="w-full text-sm text-left"><thead class="bg-zinc-800 text-zinc-400"><tr>
+        <th class="p-3">Тип</th><th class="p-3">Статус</th><th class="p-3">Создано</th><th class="p-3">Кто поставил</th><th class="p-3">Результат / ошибка</th><th class="p-3 w-40">Действия</th>
+      </tr></thead><tbody>`;
+      jobs.forEach((j) => {
+        const created = j.created_at ? new Date(j.created_at * 1000).toLocaleString('ru-RU') : '—';
+        const who = j.enqueued_api_key_name
+          ? escapeHtml(String(j.enqueued_api_key_name))
+          : '—';
+        let infoCell = '';
+        if (j.status === 'done' && j.result) {
+          const js = JSON.stringify(j.result);
+          infoCell = js.slice(0, 220);
+          if (js.length > 220) infoCell += '…';
+        } else if (j.error) {
+          infoCell = `<span class="text-red-400">${String(j.error).slice(0, 200)}</span>`;
+        } else if (j.progress) {
+          infoCell = String(j.progress);
+        } else infoCell = '—';
+        const canCancel = j.status === 'pending';
+        const canRetry = j.status === 'failed';
+        html += `<tr class="border-t border-zinc-800 align-top hover:bg-zinc-900/80">
+          <td class="p-3 font-mono text-xs">${escapeHtml(j.type)}<div class="text-zinc-600 mt-1">${escapeHtml(j.id.slice(0, 8))}…</div></td>
+          <td class="p-3">${formatQueueStatus(j.status)}</td>
+          <td class="p-3 text-xs text-zinc-400">${created}</td>
+          <td class="p-3 text-xs text-zinc-300 max-w-[10rem] truncate" title="${who}">${who}</td>
+          <td class="p-3 text-xs break-all">${infoCell}</td>
+          <td class="p-3 space-y-1">
+            ${canCancel ? `<button type="button" onclick="cancelQueueJob('${j.id}')" class="block w-full text-xs bg-zinc-700 hover:bg-zinc-600 py-1.5 rounded-lg">Отменить</button>` : ''}
+            ${canRetry ? `<button type="button" onclick="retryQueueJob('${j.id}')" class="block w-full text-xs bg-amber-700/80 hover:bg-amber-600 py-1.5 rounded-lg">Повтор</button>` : ''}
+          </td>
+        </tr>`;
+      });
+      html += '</tbody></table>';
+      box.innerHTML = html;
+    } catch (e) {
+      box.innerHTML = `<div class="p-6 text-red-400 text-sm">Не удалось загрузить очередь: ${escapeHtml(e.message)}</div>`;
+    }
+    if (!silentPoll && btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Обновить';
+    }
+  }
+
+  async function loadAutoRefreshSources(opts) {
+    const silent = opts && opts.silentPoll;
+    const box = document.getElementById('autoRefreshTable');
+    const btn = document.getElementById('autoRefreshReloadBtn');
+    const info = document.getElementById('autoRefreshPagerInfo');
+    const prev = document.getElementById('autoRefreshPrevBtn');
+    const next = document.getElementById('autoRefreshNextBtn');
+    if (!box) return;
+    if (!silent && btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    }
+    try {
+      const res = await fetch(api('/auto-refresh'), { headers: headers() });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        forceLogout('Сессия недействительна');
+        return;
+      }
+      if (!res.ok) {
+        box.innerHTML = `<div class="p-6 text-rose-400 text-sm">${escapeHtml(data.detail || 'Ошибка загрузки')}</div>`;
+        return;
+      }
+      const items = data.items || [];
+      autoRefreshState.total = items.length;
+      autoRefreshState.pages = Math.max(1, Math.ceil((items.length || 0) / autoRefreshState.limit));
+      if (autoRefreshState.page > autoRefreshState.pages) autoRefreshState.page = autoRefreshState.pages;
+      const start = (autoRefreshState.page - 1) * autoRefreshState.limit;
+      const pageItems = items.slice(start, start + autoRefreshState.limit);
+      if (info) {
+        info.textContent = items.length
+          ? `Страница ${autoRefreshState.page} из ${autoRefreshState.pages} · всего: ${items.length}`
+          : 'Нет источников';
+      }
+      if (prev) prev.disabled = autoRefreshState.page <= 1;
+      if (next) next.disabled = autoRefreshState.page >= autoRefreshState.pages;
+      if (!items.length) {
+        box.innerHTML = '<div class="p-6 text-center text-zinc-500 text-sm">Нет источников в автообновлении</div>';
+        return;
+      }
+      let html = `<table class="w-full text-sm text-left"><thead class="bg-zinc-800 text-zinc-400">
+        <tr><th class="p-3">Источник</th><th class="p-3">База</th><th class="p-3">Интервал</th><th class="p-3">Статус</th><th class="p-3">Проверка</th><th class="p-3 w-56">Действия</th></tr>
+      </thead><tbody>`;
+      pageItems.forEach((x) => {
+        const chk = x.last_checked ? new Date(x.last_checked * 1000).toLocaleString('ru-RU') : '—';
+        const err = x.last_error ? `<div class="text-rose-400 text-xs mt-1">${escapeHtml(String(x.last_error).slice(0, 100))}</div>` : '';
+        html += `<tr class="border-t border-zinc-800/90 hover:bg-zinc-800/25 align-top">
+          <td class="p-3 text-xs break-all">${escapeHtml(x.url || '')}</td>
+          <td class="p-3 text-xs">${escapeHtml(x.rag_db || 'все')}</td>
+          <td class="p-3 text-xs">
+            <input type="number" min="60" value="${Number(x.interval_sec || 900)}" id="ar-int-${x.id}" class="w-20 bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs">
+            <span class="text-zinc-500">сек</span>
+          </td>
+          <td class="p-3 text-xs">${x.enabled ? '<span class="text-emerald-400">вкл</span>' : '<span class="text-zinc-500">выкл</span>'}${err}</td>
+          <td class="p-3 text-xs text-zinc-400">${chk}</td>
+          <td class="p-3">
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" onclick="toggleAutoRefresh('${x.id}', ${x.enabled ? 'false' : 'true'})" class="text-xs bg-zinc-700 hover:bg-zinc-600 py-1.5 rounded-lg">${x.enabled ? 'Выключить' : 'Включить'}</button>
+              <button type="button" onclick="saveAutoRefreshInterval('${x.id}')" class="text-xs bg-zinc-700 hover:bg-zinc-600 py-1.5 rounded-lg">Сохранить</button>
+              <button type="button" onclick="refreshAutoRefreshNow('${x.id}')" class="text-xs bg-emerald-700/80 hover:bg-emerald-600 py-1.5 rounded-lg">Обновить</button>
+              <button type="button" onclick="deleteAutoRefresh('${x.id}')" class="text-xs bg-rose-900/50 hover:bg-rose-800/60 py-1.5 rounded-lg">Удалить</button>
+            </div>
+          </td>
+        </tr>`;
+      });
+      html += '</tbody></table>';
+      box.innerHTML = html;
+    } catch (e) {
+      box.innerHTML = `<div class="p-6 text-rose-400 text-sm">Ошибка: ${escapeHtml(e.message || String(e))}</div>`;
+    } finally {
+      if (!silent && btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Обновить';
+      }
+    }
+  }
+
+  async function toggleAutoRefresh(id, enabled) {
+    await fetch(api('/auto-refresh/' + encodeURIComponent(id)), {
+      method: 'PUT',
+      headers: headers(),
+      body: JSON.stringify({ enabled }),
+    });
+    loadAutoRefreshSources();
+  }
+
+  async function saveAutoRefreshInterval(id) {
+    const el = document.getElementById('ar-int-' + id);
+    const interval_sec = Math.max(60, parseInt(el?.value || '900', 10));
+    await fetch(api('/auto-refresh/' + encodeURIComponent(id)), {
+      method: 'PUT',
+      headers: headers(),
+      body: JSON.stringify({ interval_sec }),
+    });
+    loadAutoRefreshSources();
+  }
+
+  async function refreshAutoRefreshNow(id) {
+    await fetch(api('/auto-refresh/' + encodeURIComponent(id) + '/refresh'), {
+      method: 'POST',
+      headers: headers(),
+    });
+    loadAutoRefreshSources();
+  }
+
+  async function deleteAutoRefresh(id) {
+    if (!confirm('Удалить источник из автообновления?')) return;
+    await fetch(api('/auto-refresh/' + encodeURIComponent(id)), {
+      method: 'DELETE',
+      headers: headers(),
+    });
+    loadAutoRefreshSources();
+  }
+
+  async function cancelQueueJob(jobId) {
+    if (!confirm('Отменить задачу в очереди?')) return;
+    await runWithLoading('Отмена', '…', async () => {
+      const res = await fetch(api('/rag/queue/' + jobId), { method: 'DELETE', headers: headers() });
+      if (res.ok) loadRagQueue();
+      else alert('Не удалось отменить (возможно, уже обрабатывается)');
+    });
+  }
+
+  async function retryQueueJob(jobId) {
+    await runWithLoading('Повтор', '…', async () => {
+      const res = await fetch(api('/rag/queue/' + jobId + '/retry'), { method: 'POST', headers: headers() });
+      if (res.ok) loadRagQueue();
+      else alert('Повтор невозможен');
+    });
+  }
+
+  async function ragAddFromMongo() {
+    const body = { skip: 0, limit: 100 };
+    const db = getRagDbForApi();
+    if (db) body.rag_db = db;
+    await fetch(api('/rag/add_from_mongo'), {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify(body)
+    }).then(r => r.json()).then(d => alert(`✅ ${d.message || 'В очереди'}\njob_id: ${d.job_id || '—'}`));
+  }
+
+    // ================== MONGO MANAGEMENT ==================
+    let mongoSelectedIds = new Set();
+    let mongoCurrentSkip = 0;
+    let mongoCurrentLimit = 10;
+    let mongoTotalCount = 0;
+    let mongoDataCache = [];
+
+    async function loadMongo(btn = null) {
+    const skip = parseInt(document.getElementById('mongoSkip').value) || 0;
+    const limit = parseInt(document.getElementById('mongoLimit').value) || 10;
+    
+    mongoCurrentSkip = skip;
+    mongoCurrentLimit = limit;
+
+    const doLoad = async () => {
+        const res = await fetch(api('/mongo/list'), { 
+        method: 'POST', 
+        headers: headers(), 
+        body: JSON.stringify({ skip, limit }) 
+        });
+        
+        if (!res.ok) throw new Error('Failed to load Mongo data');
+        
+        const data = await res.json();
+        mongoTotalCount = data.length;
+        mongoDataCache = data;
+        
+        renderMongoTable(data, skip, limit);
+        updateMongoPagination(skip, limit, data.length);
+    };
+
+    try {
+        if (btn) {
+          await runWithLoading('MongoDB', 'Загрузка страницы…', doLoad, btn);
+        } else {
+          await runWithLoading('MongoDB', 'Загрузка…', doLoad, null);
+        }
+    } catch (e) {
+        document.getElementById('mongoTable').innerHTML = `
+        <div class="p-8 text-center text-red-400">
+            <i class="fa-solid fa-circle-exclamation text-4xl mb-4"></i>
+            <p>Ошибка загрузки: ${e.message}</p>
+            <p class="text-xs mt-2">Проверь подключение MongoDB в настройках сервера</p>
+        </div>
+        `;
+    }
+    }
+
+    function renderMongoTable(data, skip, limit) {
+    if (!data || data.length === 0) {
+        document.getElementById('mongoTable').innerHTML = `
+        <div class="p-8 text-center text-zinc-500">
+            <i class="fa-solid fa-inbox text-4xl mb-4"></i>
+            <p>Нет данных для отображения</p>
+        </div>
+        `;
+        return;
+    }
+    
+    let html = `<table class="w-full text-sm">
+        <thead class="bg-zinc-800 sticky top-0">
+        <tr>
+            <th class="p-4 w-12 text-center">
+            <input type="checkbox" onclick="toggleSelectAllMongo()" class="w-4 h-4 accent-violet-500">
+            </th>
+            <th class="p-4 text-left w-64">ID</th>
+            <th class="p-4 text-left">Question</th>
+            <th class="p-4 text-left">Answer</th>
+            <th class="p-4 text-center">Действия</th>
+        </tr>
+        </thead>
+        <tbody>`;
+    
+    data.forEach((d, idx) => {
+        const id = d._id || d.id || `doc-${skip + idx}`;
+        const isSelected = mongoSelectedIds.has(id);
+        const question = (d.question || '').toString();
+        const answer = (d.answer || '').toString();
+        
+        html += `<tr class="border-t border-zinc-800 hover:bg-zinc-800/50 transition ${isSelected ? 'bg-emerald-900/20' : ''}">
+        <td class="p-4 text-center">
+            <input type="checkbox" 
+                data-id="${id}" 
+                ${isSelected ? 'checked' : ''}
+                onchange="toggleMongoSelect(this)" 
+                class="w-4 h-4 accent-violet-500">
+        </td>
+        <td class="p-4 font-mono text-xs text-zinc-400 break-all">${String(id).slice(0, 24)}${String(id).length > 24 ? '...' : ''}</td>
+        <td class="p-4 max-w-md">
+            <div class="text-zinc-300 whitespace-pre-wrap break-words" style="max-width: 400px;">${question.substring(0, 300)}${question.length > 300 ? '...' : ''}</div>
+        </td>
+        <td class="p-4 max-w-md">
+            <div class="text-zinc-400 whitespace-pre-wrap break-words" style="max-width: 400px;">${answer.substring(0, 300)}${answer.length > 300 ? '...' : ''}</div>
+        </td>
+        <td class="p-4 text-center">
+            <button onclick="uploadSingleToRag('${id}')" 
+                    class="text-violet-400 hover:text-violet-300 text-sm" title="Залить в RAG">
+            <i class="fa-solid fa-upload"></i>
+            </button>
+        </td>
+        </tr>`;
+    });
+    
+    html += '</tbody></table>';
+    document.getElementById('mongoTable').innerHTML = html;
+    updateSelectedCount();
+    }
+
+    function toggleMongoSelect(cb) {
+    const id = cb.dataset.id;
+    if (cb.checked) {
+        mongoSelectedIds.add(id);
+        cb.closest('tr')?.classList.add('bg-emerald-900/20');
+    } else {
+        mongoSelectedIds.delete(id);
+        cb.closest('tr')?.classList.remove('bg-emerald-900/20');
+    }
+    updateSelectedCount();
+    }
+
+    function toggleSelectAllMongo() {
+    const checkboxes = document.querySelectorAll('#mongoTable input[type="checkbox"][data-id]');
+    const allSelected = checkboxes.length > 0 && Array.from(checkboxes).every(cb => cb.checked);
+    
+    checkboxes.forEach(cb => {
+        cb.checked = !allSelected;
+        toggleMongoSelect(cb);
+    });
+    }
+
+    function updateSelectedCount() {
+    const count = mongoSelectedIds.size;
+    document.getElementById('selectedCount').textContent = count;
+    document.getElementById('uploadSelectedBtn').disabled = count === 0;
+    }
+
+    function updateMongoPagination(skip, limit, loadedCount) {
+    const page = Math.floor(skip / limit) + 1;
+    document.getElementById('mongoCurrentPage').textContent = page;
+    document.getElementById('mongoSkipDisplay').textContent = skip;
+    document.getElementById('mongoPrevBtn').disabled = skip === 0;
+    // Кнопка "Вперёд" активна если загрузили полный лимит (значит есть ещё данные)
+    document.getElementById('mongoNextBtn').disabled = loadedCount < limit;
+    }
+
+    function mongoPrevPage() {
+    const skip = Math.max(0, mongoCurrentSkip - mongoCurrentLimit);
+    document.getElementById('mongoSkip').value = skip;
+    loadMongo();
+    }
+
+    function mongoNextPage() {
+    const skip = mongoCurrentSkip + mongoCurrentLimit;
+    document.getElementById('mongoSkip').value = skip;
+    loadMongo();
+    }
+
+    async function uploadSingleToRag(id) {
+        const doc = mongoDataCache.find(d => getMongoId(d) === id);
+        if (!doc) return alert('Документ не найден в кэше');
+
+        const question = (doc.question || '').trim();
+        const answer = (doc.answer || '').trim();
+
+        const text = `Q: ${question}\nA: ${answer}`;
+
+        try {
+            await runWithLoading('RAG', 'Ставим Q/A в очередь…', async () => {
+            const qaBody = { text, metadata: { source: "mongo" } };
+            const db = getRagDbForApi();
+            if (db) qaBody.rag_db = db;
+            const res = await fetch(api('/rag/add_qa'), {
+                method: 'POST',
+                headers: headers(),
+                body: JSON.stringify(qaBody)
+            });
+
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                alert(`✅ В очереди\njob_id: ${data.job_id || '—'}`);
+            } else {
+                alert('❌ Ошибка загрузки');
+            }
+            });
+        } catch (e) {
+            alert('❌ Ошибка сети');
+        }
+    }
+
+    function getMongoId(doc, fallback = null) {
+        if (doc._id?.$oid) return doc._id.$oid;
+        if (typeof doc._id === 'string') return doc._id;
+        if (doc.id) return doc.id;
+        return fallback;
+    }
+
+    async function uploadSelectedToRag() {
+        if (mongoSelectedIds.size === 0) return alert('Ничего не выбрано');
+        if (!confirm(`Залить ${mongoSelectedIds.size} документов в RAG?`)) return;
+        const btn = document.getElementById('uploadSelectedBtn');
+        await runWithLoading('Mongo → RAG', 'Постановка задач в очередь…', async () => {
+        let success = 0;
+        for (const doc of mongoDataCache) {
+            const id = doc._id?.$oid || doc._id || doc.id;
+            if (!mongoSelectedIds.has(id)) continue;
+            const question = (doc.question || '').trim();
+            const answer = (doc.answer || '').trim();
+            if (!question && !answer) continue;
+            const text = `Q: ${question}\nA: ${answer}`;
+            try {
+                const qaBody = { text, metadata: { source: "mongo" } };
+                const db = getRagDbForApi();
+                if (db) qaBody.rag_db = db;
+                const res = await fetch(api('/rag/add_qa'), {
+                    method: 'POST',
+                    headers: headers(),
+                    body: JSON.stringify(qaBody)
+                });
+
+                if (res.ok) success++;
+
+            } catch (e) {
+                console.error('Ошибка загрузки:', id);
+            }
+        }
+        alert(`✅ В очереди задач: ${success}`);
+        mongoSelectedIds.clear();
+        updateSelectedCount();
+        }, btn);
+    }
+
+    async function uploadAllToRag(ev) {
+    const limit = parseInt(document.getElementById('mongoLimit').value) || 10;
+    if (!confirm(`⚠️ Залить ВСЕ данные из Mongo в RAG?\n\nЗадача пойдёт в очередь (до 10000 документов за раз).`)) return;
+    
+    const btn = ev && ev.target ? ev.target : null;
+    
+    try {
+        await runWithLoading('Mongo → RAG', 'Постановка импорта в очередь…', async () => {
+        const mbody = { skip: 0, limit: 10000 };
+        const dbm = getRagDbForApi();
+        if (dbm) mbody.rag_db = dbm;
+        const res = await fetch(api('/rag/add_from_mongo'), {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify(mbody)
+        });
+        const data = await res.json();
+        if (res.ok) {
+          alert(`✅ ${data.message || 'В очереди'}\njob_id: ${data.job_id || '—'}`);
+        } else {
+          alert('❌ ' + (data.detail || JSON.stringify(data)));
+        }
+        }, btn);
+    } catch (e) {
+        alert('❌ Ошибка загрузки');
+    }
+    }
+
+  function logsGoPage(delta) {
+    logsState.page = Math.max(1, logsState.page + delta);
+    loadLogs({ useModal: false });
+  }
+
+  function onLogsKindChange() {
+    logsState.kind = document.getElementById('logsKindFilter').value;
+    logsState.page = 1;
+    loadLogs({ useModal: false });
+  }
+
+  function onLogsPageSizeChange() {
+    logsState.limit = parseInt(document.getElementById('logsPageSize').value, 10) || 25;
+    logsState.page = 1;
+    loadLogs({ useModal: false });
+  }
+
+  function formatLogTime(row) {
+    if (row.ts_iso) return String(row.ts_iso).replace('T', ' ').slice(0, 19);
+    if (row.time != null) {
+      try {
+        return new Date(row.time * 1000).toISOString().replace('T', ' ').slice(0, 19) + 'Z';
+      } catch (e) {
+        return String(row.time);
+      }
+    }
+    return '—';
+  }
+
+  function logSummary(row) {
+    if (row.kind === 'chat' && row.q) {
+      const q = String(row.q);
+      return q.length > 140 ? q.slice(0, 140) + '…' : q;
+    }
+    if (row.event) return String(row.event);
+    return String(row.kind || 'log');
+  }
+
+  function escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  function escapeAttr(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;');
+  }
+
+  async function refreshAllRagDbNamesForApiKeys() {
+    try {
+      const res = await fetch(api('/rag/databases'), { headers: headers() });
+      const data = await res.json();
+      allRagDbNamesForApiKeys = data.databases || [];
+    } catch {
+      allRagDbNamesForApiKeys = [];
+    }
+    renderApiNewKeyRagCheckboxes();
+  }
+
+  function renderApiNewKeyRagCheckboxes() {
+    const box = document.getElementById('apiNewKeyRagList');
+    if (!box) return;
+    if (!allRagDbNamesForApiKeys.length) {
+      box.innerHTML =
+        '<p class="text-xs text-zinc-500">Нет имён в реестре. Добавьте базы через RAG → «Управление» сверху.</p>';
+      return;
+    }
+    box.innerHTML = allRagDbNamesForApiKeys
+      .map(
+        (n) =>
+          `<label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+        <input type="checkbox" class="api-new-key-rag-cb rounded border-zinc-600" value="${escapeAttr(n)}">
+        <span>${escapeHtml(n)}</span>
+      </label>`
+      )
+      .join('');
+  }
+
+  function renderLogsPage(data) {
+    logsLastItems = data.items || [];
+    const tb = document.getElementById('logsTableBody');
+    const total = data.total || 0;
+    const page = data.page || 1;
+    const limit = data.limit || 25;
+    const pages = data.pages || 1;
+    document.getElementById('logsPagerInfo').textContent = total
+      ? `Страница ${page} из ${pages} · записей: ${total}`
+      : 'Нет записей';
+    const prev = document.getElementById('logsPrevBtn');
+    const next = document.getElementById('logsNextBtn');
+    if (prev) prev.disabled = page <= 1;
+    if (next) next.disabled = page >= pages;
+
+    if (!logsLastItems.length) {
+      tb.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-zinc-500">Пока пусто</td></tr>';
+      return;
+    }
+    const offset = (page - 1) * limit;
+    tb.innerHTML = logsLastItems.map((row, i) => {
+      const idx = offset + i + 1;
+      const kind = row.kind || '—';
+      const keyLabel = row.api_key_name || '—';
+      const sum = logSummary(row);
+      return `<tr class="border-t border-zinc-800/90 hover:bg-zinc-800/40 align-top">
+        <td class="p-3 text-zinc-500 font-mono text-xs">${idx}</td>
+        <td class="p-3 text-xs text-zinc-400 whitespace-nowrap">${escapeHtml(formatLogTime(row))}</td>
+        <td class="p-3"><span class="px-2 py-0.5 rounded-lg bg-zinc-800 text-xs">${escapeHtml(kind)}</span></td>
+        <td class="p-3 text-xs text-zinc-400 truncate max-w-[10rem]" title="${escapeHtml(keyLabel)}">${escapeHtml(keyLabel)}</td>
+        <td class="p-3 text-zinc-300 text-xs">${escapeHtml(sum)}</td>
+        <td class="p-3">
+          <button type="button" class="text-violet-400 hover:text-violet-300 text-xs" onclick="openLogDetail(${i})">JSON</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  function openLogDetail(index) {
+    const row = logsLastItems[index];
+    if (!row) return;
+    const copy = { ...row };
+    delete copy._id;
+    delete copy._created_sort;
+    document.getElementById('logDetailPre').textContent = JSON.stringify(copy, null, 2);
+    document.getElementById('logDetailModal').classList.remove('hidden');
+  }
+
+  function closeLogDetailModal() {
+    document.getElementById('logDetailModal').classList.add('hidden');
+  }
+
+  async function loadLogs(opts) {
+    const useModal = !opts || opts.useModal !== false;
+    const bar = document.getElementById('logsLoadingBar');
+    const run = async () => {
+      if (!useModal && bar) bar.classList.remove('hidden');
+      const params = new URLSearchParams({
+        page: String(logsState.page),
+        limit: String(logsState.limit),
+      });
+      if (logsState.kind) params.set('kind', logsState.kind);
+      const res = await fetch(api('/logs?' + params.toString()), { headers: headers() });
+      if (res.status === 401) {
+        forceLogout('Ключ недействителен или отозван');
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        alert('❌ ' + (data.detail || JSON.stringify(data)));
+        return;
+      }
+      renderLogsPage(data);
+    };
+    try {
+      if (useModal) {
+        await runWithLoading('Логи', 'Загрузка…', run, document.getElementById('logsRefreshBtn'));
+      } else {
+        await run();
+      }
+    } finally {
+      if (bar) bar.classList.add('hidden');
+    }
+  }
+
+  function updateAdminNavVisibility() {
+    const nav = document.getElementById('navUsersBtn');
+    if (nav) nav.classList.toggle('hidden', !isAdminSession);
+  }
+
+  function updateApiKeysVisibility() {
+    const hint = document.getElementById('apiKeysNonMasterHint');
+    const createSec = document.getElementById('apiKeysCreateSection');
+    if (hint) hint.classList.toggle('hidden', isAdminSession);
+    if (createSec) createSec.classList.toggle('hidden', !isAdminSession);
+  }
+
+  async function loadPanelUsers() {
+    const box = document.getElementById('panelUsersList');
+    const cntEl = document.getElementById('panelUsersCount');
+    if (!box) return;
+    const res = await fetch(api('/panel/users'), { headers: headers() });
+    if (res.status === 401) {
+      forceLogout('Сессия недействительна');
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (cntEl) cntEl.textContent = '—';
+      box.innerHTML =
+        '<div class="p-6 text-rose-400 text-sm text-center">' +
+        escapeHtml(data.detail || 'Ошибка загрузки') +
+        '</div>';
+      return;
+    }
+    const users = data.users || [];
+    if (!users.length) {
+      if (cntEl) cntEl.textContent = '0';
+      box.innerHTML = `<div class="flex flex-col items-center justify-center py-16 px-6 text-center">
+        <div class="h-14 w-14 rounded-2xl bg-zinc-800/90 flex items-center justify-center mb-4 text-zinc-500 border border-zinc-700/80">
+          <i class="fa-solid fa-users text-xl"></i>
+        </div>
+        <p class="text-sm text-zinc-500 max-w-sm leading-relaxed">Пока нет пользователей в базе. Учётная запись администратора из окружения в этом списке не показывается.</p>
+      </div>`;
+      return;
+    }
+    if (cntEl) cntEl.textContent = String(users.length);
+    box.innerHTML = `<table class="w-full text-left text-sm">
+      <thead>
+        <tr class="text-[11px] uppercase tracking-wider text-zinc-500 border-b border-zinc-800 bg-zinc-950/60">
+          <th class="py-3 pl-5 pr-2 font-medium">Пользователь</th>
+          <th class="py-3 px-2 font-medium hidden md:table-cell">Пароль</th>
+          <th class="py-3 px-2 font-medium hidden sm:table-cell">Создан</th>
+          <th class="py-3 pr-5 pl-2 font-medium w-[1%] text-right"></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-zinc-800/90">
+        ${users
+          .map((row) => {
+            const login = row.login == null ? '' : String(row.login);
+            const password = row.password || '—';
+            const initials = (login || '?').trim().slice(0, 2).toUpperCase();
+            const dt = row.created_at
+              ? new Date(row.created_at * 1000).toLocaleString()
+              : '—';
+            return `<tr class="hover:bg-zinc-800/25 transition-colors group">
+          <td class="py-3.5 pl-5 pr-2 align-middle">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="panel-user-avatar flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold">${escapeHtml(initials)}</span>
+              <span class="font-medium text-zinc-100 truncate">${escapeHtml(login)}</span>
+            </div>
+          </td>
+          <td class="py-3.5 px-2 hidden md:table-cell align-middle">
+            <code class="text-[11px] rounded-md px-2 py-1 bg-zinc-950/50 border border-zinc-800 text-zinc-300">${escapeHtml(password)}</code>
+          </td>
+          <td class="py-3.5 px-2 text-zinc-500 text-xs hidden sm:table-cell align-middle whitespace-nowrap">${escapeHtml(dt)}</td>
+          <td class="py-3.5 pr-5 pl-2 align-middle text-right">
+            <button type="button" onclick='deletePanelUser(${JSON.stringify(login)})' class="panel-user-delete-btn text-xs px-3 py-1.5 rounded-lg transition opacity-90 group-hover:opacity-100">Удалить</button>
+          </td>
+        </tr>`;
+          })
+          .join('')}
+      </tbody>
+    </table>`;
+  }
+
+  async function createPanelUser() {
+    const login = (document.getElementById('newPanelUserLogin')?.value || '').trim();
+    const password = document.getElementById('newPanelUserPassword')?.value || '';
+    if (!login || !password) return alert('Логин и пароль обязательны');
+    const btn = document.getElementById('createPanelUserBtn');
+    await runWithLoading('Пользователь', 'Создание…', async () => {
+      const res = await fetch(api('/panel/users'), {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ login, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert('❌ ' + (data.detail || JSON.stringify(data)));
+        return;
+      }
+      const li = document.getElementById('newPanelUserLogin');
+      const pi = document.getElementById('newPanelUserPassword');
+      if (li) li.value = '';
+      if (pi) pi.value = '';
+      await loadPanelUsers();
+    }, btn);
+  }
+
+  async function deletePanelUser(login) {
+    if (!login) return;
+    if (!confirm('Удалить пользователя «' + login + '»?')) return;
+    await runWithLoading('Пользователь', 'Удаление…', async () => {
+      const res = await fetch(api('/panel/users/' + encodeURIComponent(login)), {
+        method: 'DELETE',
+        headers: headers(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        forceLogout('Сессия недействительна');
+        return;
+      }
+      if (!res.ok) {
+        alert('❌ ' + (data.detail || JSON.stringify(data)));
+        return;
+      }
+      await loadPanelUsers();
+    });
+  }
+
+  function switchApiTab(tabName) {
+    document.querySelectorAll('#apiSection .api-tab-content').forEach((el) => el.classList.add('hidden'));
+    document.querySelectorAll('#apiSection [id^="api-tab-"]').forEach((el) => {
+      el.classList.remove('active', 'bg-violet-600/20', 'text-violet-400', 'border', 'border-violet-500/30');
+      el.classList.add('hover:bg-zinc-800', 'text-zinc-400');
+    });
+    const pane = document.getElementById('api-' + tabName);
+    if (pane) pane.classList.remove('hidden');
+    const tabBtn = document.getElementById('api-tab-' + tabName);
+    if (tabBtn) {
+      tabBtn.classList.add('active', 'bg-violet-600/20', 'text-violet-400', 'border', 'border-violet-500/30');
+      tabBtn.classList.remove('hover:bg-zinc-800', 'text-zinc-400');
+    }
+    const urlEl = document.getElementById('apiDocBaseUrl');
+    if (urlEl) urlEl.textContent = BASE_URL;
+    if (tabName === 'keys') {
+      refreshAllRagDbNamesForApiKeys();
+      loadApiKeys();
+    }
+  }
+
+  function toggleApiKeyRagEdit(kid) {
+    const wrap = document.getElementById('api-key-rag-wrap-' + kid);
+    if (!wrap) return;
+    const opening = wrap.classList.contains('hidden');
+    wrap.classList.toggle('hidden');
+    if (!opening) return;
+    const k = apiKeysListCache.find((x) => x.id === kid);
+    const selected = new Set(k?.rag_databases || []);
+    const box = document.getElementById('api-key-rag-cbs-' + kid);
+    if (!box) return;
+    if (!allRagDbNamesForApiKeys.length) {
+      box.innerHTML =
+        '<p class="text-xs text-zinc-500">Сначала зарегистрируйте базы в RAG → «Управление».</p>';
+      return;
+    }
+    box.innerHTML = allRagDbNamesForApiKeys
+      .map((n) => {
+        const c = selected.has(n) ? ' checked' : '';
+        return `<label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+        <input type="checkbox"${c} class="rounded border-zinc-600" value="${escapeAttr(n)}">
+        <span>${escapeHtml(n)}</span>
+      </label>`;
+      })
+      .join('');
+  }
+
+  async function saveApiKeyRagDatabases(kid) {
+    const box = document.getElementById('api-key-rag-cbs-' + kid);
+    if (!box) return;
+    const rags = Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map((cb) => cb.value);
+    const res = await fetch(
+      api('/api/keys/' + encodeURIComponent(kid) + '/rag-databases'),
+      {
+        method: 'PUT',
+        headers: headers(),
+        body: JSON.stringify({ rag_databases: rags }),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      forceLogout('Ключ недействителен или отозван');
+      return;
+    }
+    if (!res.ok) {
+      alert('❌ ' + (data.detail || JSON.stringify(data)));
+      return;
+    }
+    const wrap = document.getElementById('api-key-rag-wrap-' + kid);
+    if (wrap) wrap.classList.add('hidden');
+    await loadApiKeys();
+  }
+
+  async function loadApiKeys() {
+    const box = document.getElementById('apiKeysList');
+    if (!box) {
+      apiKeysListCache = [];
+      return;
+    }
+    const res = await fetch(api('/api/keys'), { headers: headers() });
+    if (res.status === 401) {
+      forceLogout('Ключ недействителен или отозван');
+      return;
+    }
+    const data = await res.json();
+    if (!res.ok) {
+      box.innerHTML =
+        '<div class="p-4 text-rose-400 text-sm">' + (data.detail || 'Ошибка загрузки') + '</div>';
+      apiKeysListCache = [];
+      return;
+    }
+    const keys = data.keys || [];
+    apiKeysListCache = keys;
+    if (!keys.length) {
+      box.innerHTML =
+        '<div class="p-6 text-zinc-500 text-sm text-center">Нет дополнительных ключей</div>';
+      return;
+    }
+    box.innerHTML = keys
+      .map((k) => {
+        const date = k.created_at
+          ? new Date(k.created_at * 1000).toLocaleString()
+          : '—';
+        const kid = k.id;
+        const rags =
+          k.rag_databases && k.rag_databases.length
+            ? k.rag_databases.join(', ')
+            : 'не заданы (API: все базы)';
+        const delBtn = isAdminSession
+          ? `<button type="button" onclick="deleteApiKey('${kid}')" class="text-xs px-3 py-1.5 rounded-lg bg-rose-900/40 text-rose-300 hover:bg-rose-900/60 border border-rose-800/50">Удалить</button>`
+          : '';
+        const ragBtn = `<button type="button" onclick="toggleApiKeyRagEdit('${kid}')" class="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700">Базы RAG…</button>`;
+        return `<div class="p-4 hover:bg-zinc-800/30 border-b border-zinc-800/80 last:border-0">
+      <div class="flex flex-wrap items-start gap-3">
+        <div class="flex-1 min-w-0">
+          <div class="font-medium text-zinc-200">${escapeHtml(k.name)}</div>
+          <div class="text-xs text-zinc-500 font-mono mt-0.5 break-all">${escapeHtml(kid)}</div>
+          <div class="text-xs text-zinc-600 mt-1">${escapeHtml(date)}</div>
+          <div class="text-xs text-zinc-400 mt-2">Базы RAG: <span class="text-zinc-300">${escapeHtml(rags)}</span></div>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          ${ragBtn}
+          ${delBtn}
+        </div>
+      </div>
+      <div id="api-key-rag-wrap-${kid}" class="hidden mt-3 p-4 rounded-xl bg-zinc-950 border border-zinc-800">
+        <div id="api-key-rag-cbs-${kid}" class="space-y-2 max-h-36 overflow-y-auto"></div>
+        <button type="button" onclick="saveApiKeyRagDatabases('${kid}')" class="mt-3 text-xs px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700">Сохранить базы</button>
+      </div>
+    </div>`;
+      })
+      .join('');
+  }
+
+  async function createApiKey() {
+    const nameEl = document.getElementById('apiNewKeyName');
+    const name = nameEl ? nameEl.value.trim() : '';
+    if (!name) return alert('Введите имя ключа');
+    const btn = document.getElementById('apiCreateKeyBtn');
+    const rag_databases = Array.from(
+      document.querySelectorAll('.api-new-key-rag-cb:checked')
+    ).map((cb) => cb.value);
+    await runWithLoading('Ключ API', 'Создание…', async () => {
+      const res = await fetch(api('/api/keys'), {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ name, rag_databases }),
+      });
+      const data = await res.json();
+      if (res.status === 401) {
+        forceLogout('Ключ недействителен или отозван');
+        return;
+      }
+      if (!res.ok) {
+        alert('❌ ' + (data.detail || JSON.stringify(data)));
+        return;
+      }
+      if (nameEl) nameEl.value = '';
+      document.querySelectorAll('.api-new-key-rag-cb').forEach((cb) => {
+        cb.checked = false;
+      });
+      alert(
+        (data.warning || 'Сохраните ключ сейчас.') + '\n\n' + (data.key || '')
+      );
+      await loadApiKeys();
+    }, btn);
+  }
+
+  async function deleteApiKey(id) {
+    if (!confirm('Удалить ключ? Пользователи с ним потеряют доступ.')) return;
+    const res = await fetch(api('/api/keys/' + encodeURIComponent(id)), {
+      method: 'DELETE',
+      headers: headers(),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      forceLogout('Ключ недействителен или отозван');
+      return;
+    }
+    if (!res.ok) {
+      alert('❌ ' + (data.detail || JSON.stringify(data)));
+      return;
+    }
+    await loadApiKeys();
+  }
+
+  function forceLogout(reason) {
+    if (authPollTimer) {
+      clearInterval(authPollTimer);
+      authPollTimer = null;
+    }
+    localStorage.removeItem('ragPanelJwt');
+    localStorage.removeItem('ragApiKey');
+    PANEL_JWT = '';
+    API_KEY = '';
+    isAdminSession = false;
+    sessionKeyId = null;
+    updateAdminNavVisibility();
+    if (reason) alert(reason);
+    document.getElementById('authScreen').classList.remove('hidden');
+  }
+
+  function startAuthPoll() {
+    if (authPollTimer) clearInterval(authPollTimer);
+    authPollTimer = setInterval(async () => {
+      const state = await checkAuth();
+      // Разлогиниваем только при явном ответе сервера о невалидной сессии.
+      if (state === 'invalid') forceLogout('Сессия недействительна или ключ отозван');
+    }, 45000);
+  }
+
+  let selectedDocs = new Set();
+  let ragOffset = null;
+  let ragHistory = [];
+  let ragTotal = 0;
+  let ragPage = 1;
+  let ragLimit = 20;
+  let ragFilterSource = '';
+  let filterTimeout = null;
+
+  function setupRagFilter() {
+    const filterInput = document.getElementById('ragFilterSource');
+    
+    filterInput.addEventListener('input', () => {
+        clearTimeout(filterTimeout);
+        filterTimeout = setTimeout(() => {
+        applyRagFilter();
+        }, 350); // 350ms задержка — комфортно для пользователя
+    });
+  }
+
+  function renderRagTable(docs) {
+    let html = `<table class="w-full text-sm">
+    <thead class="bg-zinc-800 sticky top-0">
+    <tr>
+        <th class="p-3 w-10"><input type="checkbox" onclick="toggleAll(this)"></th>
+        <th class="p-3 text-left w-40">ID</th>
+        <th class="p-3 text-left">Содержимое</th>
+        <th class="p-3 text-left w-64">Metadata</th>
+    </tr>
+    </thead>
+    <tbody>`;
+
+    docs.forEach(doc => {
+        const parentId = doc?.metadata?.parent_id || '';
+        const content = (doc?.content || '').toString().trim();
+
+        let metadataStr = '—';
+        try {
+            if (doc?.metadata && typeof doc.metadata === 'object') {
+                metadataStr = JSON.stringify(doc.metadata, null, 2);
+            } else if (doc?.metadata) {
+                metadataStr = String(doc.metadata);
+            }
+        } catch (e) {
+            metadataStr = 'Ошибка metadata';
+        }
+
+        html += `
+        <tr class="border-t border-zinc-800 hover:bg-zinc-900 align-top">
+            <td class="p-3">
+                <input type="checkbox" 
+                    data-id="${doc.id}" 
+                    data-parent="${parentId}"
+                    onclick="toggleSelect(this)">
+            </td>
+
+            <td class="p-3 font-mono text-xs break-all text-zinc-400">${doc.id}</td>
+
+            <td class="p-3">
+                <div class="whitespace-pre-wrap break-words max-h-40 overflow-auto">${content || '—'}</div>
+            </td>
+
+            <td class="p-3">
+                <pre class="whitespace-pre-wrap break-words text-xs max-h-40 overflow-auto text-zinc-400">${metadataStr}</pre>
+            </td>
+        </tr>`;
+    });
+
+    html += '</tbody></table>';
+    document.getElementById('ragDocumentsList').innerHTML = html;
+  }
+
+  function applyRagFilter() {
+    ragFilterSource = document.getElementById('ragFilterSource').value.trim();
+    ragOffset = null;
+    ragHistory = [];
+    ragPage = 1;
+    loadRagDocuments();
+  }
+
+  async function loadRagCount() {
+    const p = new URLSearchParams();
+    const db = getRagDbForApi();
+    if (db) p.append('rag_db', db);
+    const q = p.toString();
+    const res = await fetch(api('/rag/count' + (q ? '?' + q : '')), { headers: headers() });
+    const data = await res.json();
+    ragTotal = data.count;
+  }
+
+  async function loadRagDocuments(opts) {
+    const withLoading = opts && opts.withLoading;
+    const refreshBtn = document.getElementById('ragDocsRefreshBtn');
+    const run = async () => {
+    const params = new URLSearchParams({
+        limit: ragLimit
+    });
+    await loadRagCount()
+    if (ragOffset) params.append('offset', ragOffset);
+    if (ragFilterSource) params.append('source', ragFilterSource);
+    const db = getRagDbForApi();
+    if (db) params.append('rag_db', db);
+
+    const res = await fetch(api(`/rag/list?${params}`), {
+        headers: headers()
+    });
+
+    const data = await res.json();
+
+    const docs = data.items;
+    const nextOffset = data.next_offset;
+
+    renderRagTable(docs);
+    renderPagination(nextOffset);
+    };
+    if (withLoading) await runWithLoading('RAG', 'Загрузка списка документов…', run, refreshBtn);
+    else await run();
+  }
+
+  function renderPagination(nextOffset) {
+    const totalPages = Math.max(1, Math.ceil(ragTotal / ragLimit));
+
+    const html = `
+    <div class="flex justify-between items-center mt-4">
+        
+        <div class="text-sm text-zinc-400">
+            📊 Всего: ${ragTotal} • Страница ${ragPage} / ${totalPages}
+        </div>
+
+        <div class="flex gap-2">
+            <button onclick="ragPrevPage()" 
+                class="bg-zinc-800 px-4 py-2 rounded-xl"
+                ${ragHistory.length === 0 ? 'disabled' : ''}>
+                ← Назад
+            </button>
+
+            <button onclick='ragNextPage(${JSON.stringify(nextOffset)})' 
+                class="bg-zinc-800 px-4 py-2 rounded-xl"
+                ${!nextOffset ? 'disabled' : ''}>
+                Вперёд →
+            </button>
+        </div>
+    </div>
+    `;
+
+    document.getElementById('ragDocumentsList').insertAdjacentHTML('beforeend', html);
+  }
+
+  function ragNextPage(nextOffset) {
+    if (!nextOffset) return;
+
+    ragHistory.push(ragOffset);
+    ragOffset = nextOffset;
+    ragPage++;
+
+    loadRagDocuments();
+  }
+
+  function ragPrevPage() {
+    if (ragHistory.length === 0) return;
+
+    ragOffset = ragHistory.pop();
+    ragPage = Math.max(1, ragPage - 1);
+
+    loadRagDocuments();
+  }
+
+  function toggleSelect(cb) {
+    const id = cb.dataset.id;
+    if (cb.checked) selectedDocs.add(id);
+    else selectedDocs.delete(id);
+    
+    // 👇 Визуальная подсветка строки
+    const row = cb.closest('tr');
+    if (row) {
+        row.classList.toggle('bg-red-900/20', cb.checked);
+    }
+  }
+
+  function toggleAll(cb) {
+    const boxes = document.querySelectorAll('#ragDocumentsList input[type="checkbox"]');
+    boxes.forEach(box => {
+        box.checked = cb.checked;
+        if (box.dataset.id) {
+        if (cb.checked) selectedDocs.add(box.dataset.id);
+        else selectedDocs.delete(box.dataset.id);
+        }
+    });
+    }
+
+  async function deleteSelectedDocuments() {
+    if (selectedDocs.size === 0) return alert('Ничего не выбрано');
+    if (!confirm(`Удалить ${selectedDocs.size} документов?`)) return;
+
+    const ids = Array.from(selectedDocs);
+    await runWithLoading('Удаление', 'Удаляем чанки…', async () => {
+    const res = await fetch(api('/rag/delete'), {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify(ids)
+    });
+
+    if (res.ok) {
+        alert('✅ Выбранные документы удалены');
+        selectedDocs.clear();
+        await loadRagDocuments();
+    } else {
+        alert('Ошибка удаления');
+    }
+    });
+  }
+
+  // Загрузка текущего промпта с сервера
+  async function loadPrompt() {
+    try {
+        await runWithLoading('Промпт', 'Загрузка…', async () => {
+        const res = await fetch(api('/prompt'), { 
+        method: 'GET', 
+        headers: headers() 
+        });
+
+        if (res.ok) {
+        const currentPrompt = await res.text();
+        document.getElementById('promptText').value = currentPrompt || "Отвечай только по контексту.";
+        } else {
+        document.getElementById('promptText').value = "Отвечай только по контексту.";
+        }
+        });
+    } catch (e) {
+        console.error("Не удалось загрузить промпт", e);
+        document.getElementById('promptText').value = "Отвечай только по контексту.";
+    }
+  }
+
+
+  // Сохранение промпта (остаётся как было)
+  async function savePrompt() {
+    const text = document.getElementById('promptText').value.trim();
+    if (!text) {
+        alert("Промпт не может быть пустым!");
+        return;
+    }
+
+    try {
+        await runWithLoading('Промпт', 'Сохранение…', async () => {
+        const res = await fetch(api('/prompt'), {
+        method: 'POST',
+        headers: {
+            ...authHeadersPlain(),
+            "Content-Type": "text/plain"
+        },
+        body: text
+        });
+
+        if (res.ok) {
+        alert('✅ Системный промпт успешно сохранён');
+        } else {
+        const errText = await res.text();
+        alert(`Ошибка сохранения: ${errText}`);
+        }
+        });
+    } catch (e) {
+        alert('Ошибка соединения при сохранении промпта');
+        console.error(e);
+    }
+  }
+
+    // ================= FILE UPLOAD =================
+    let selectedFile = null;
+
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileName = document.getElementById('fileName');
+
+    if (dropZone) {
+    dropZone.onclick = () => fileInput.click();
+
+    fileInput.onchange = (e) => {
+        selectedFile = e.target.files[0];
+        fileName.textContent = selectedFile ? `📄 ${selectedFile.name}` : '';
+    };
+
+    dropZone.ondragover = (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-violet-500');
+    };
+
+    dropZone.ondragleave = () => {
+        dropZone.classList.remove('border-violet-500');
+    };
+
+    dropZone.ondrop = (e) => {
+        e.preventDefault();
+        selectedFile = e.dataTransfer.files[0];
+        fileName.textContent = `📄 ${selectedFile.name}`;
+        dropZone.classList.remove('border-violet-500');
+    };
+    }
+
+    // upload
+    async function uploadFile() {
+    if (!selectedFile) return alert('Выбери файл');
+
+    const btn = document.getElementById('uploadBtn');
+    const formData = new FormData();
+    formData.append("file", selectedFile);
+    const db = getRagDbForApi();
+    if (db) formData.append("rag_db", db);
+
+    try {
+        await runWithLoading('Загрузка файла', 'Файл ставится в очередь индексации…', async () => {
+        const res = await fetch(api('/rag/upload'), {
+        method: 'POST',
+        headers: authHeadersPlain(),
+        body: formData
+        });
+
+        const data = await res.json();
+
+        if (res.ok) {
+        alert(`✅ ${data.message || 'В очереди'}\njob_id: ${data.job_id || '—'}`);
+        selectedFile = null;
+        fileName.textContent = '';
+        } else {
+        alert('Ошибка загрузки');
+        }
+        }, btn);
+    } catch (e) {
+        alert('Ошибка сети');
+    }
+  }
+
+  async function deleteByParent() {
+    if (selectedDocs.size === 0) return alert('Ничего не выбрано');
+    if (!confirm('⚠️ Удалить ВСЕ чанки этих документов? Это действие необратимо.')) return;
+
+    // 👇 Собираем УНИКАЛЬНЫЕ parent_id из выбранных чекбоксов
+    const checkboxes = document.querySelectorAll('#ragDocumentsList input[type="checkbox"]:checked');
+    const parentIds = new Set();
+    
+    checkboxes.forEach(cb => {
+        const parentId = cb.dataset.parent;
+        if (parentId) parentIds.add(parentId);
+    });
+    
+    if (parentIds.size === 0) {
+        return alert('❌ Не удалось определить родительские документы. Убедитесь, что у чанков есть metadata.parent_id');
+    }
+
+    await runWithLoading('Удаление', 'Удаляем целые документы…', async () => {
+    let totalDeleted = 0;
+    for (const parentId of parentIds) {
+        try {
+        const res = await fetch(api(`/rag/delete_document/${parentId}`), {
+            method: 'DELETE',
+            headers: headers()
+        });
+        if (res.ok) {
+            const data = await res.json();
+            totalDeleted += data.deleted_chunks || 0;
+        }
+        } catch (e) {
+        console.error(`Ошибка при удалении ${parentId}:`, e);
+        }
+    }
+
+    alert(`✅ Удалено документов: ${parentIds.size}, чанков: ${totalDeleted}`);
+    selectedDocs.clear();
+    await loadRagDocuments();
+    });
+  }
+
+    // ================== GOOGLE UPLOAD ==================
+    async function uploadFromUrl() {
+        const url = document.getElementById('googleUrl').value.trim();
+        if (!url) return alert('Вставь ссылку');
+
+        const btn = document.getElementById('googleUrlUploadBtn');
+        try {
+            await runWithLoading('Google', 'Ссылка ставится в очередь…', async () => {
+            const body = { url };
+            const db = getRagDbForApi();
+            if (db) body.rag_db = db;
+            const res = await fetch(api('/rag/add_from_url'), {
+            method: 'POST',
+            headers: headers(),
+            body: JSON.stringify(body)
+            });
+
+            const data = await res.json();
+
+            if (res.ok) {
+              alert(`✅ ${data.message || 'В очереди'}\njob_id: ${data.job_id || '—'}`);
+            } else {
+              alert('❌ ' + (data.detail || JSON.stringify(data)));
+            }
+            }, btn);
+        } catch (e) {
+            alert('❌ Ошибка загрузки');
+        }
+    }
+  // ================== CONFIG MANAGEMENT ==================
+    let currentConfig = {};
+
+    function switchConfigTab(tabName) {
+        // Скрываем все вкладки
+        document.querySelectorAll('.config-tab-content').forEach(el => el.classList.add('hidden'));
+        document.querySelectorAll('.config-tab').forEach(el => {
+            el.classList.remove('active', 'bg-violet-600/20', 'text-violet-400', 'border', 'border-violet-500/30');
+            el.classList.add('hover:bg-zinc-800', 'text-zinc-400');
+        });
+        
+        // Показываем выбранную
+        document.getElementById(`config-${tabName}`).classList.remove('hidden');
+        
+        // Активируем таб
+        const tab = document.getElementById(`tab-${tabName}`);
+        tab.classList.add('active', 'bg-violet-600/20', 'text-violet-400', 'border', 'border-violet-500/30');
+        tab.classList.remove('hover:bg-zinc-800', 'text-zinc-400');
+    }
+
+    function updateSlider(name, value) {
+        document.getElementById(`val-${name}`).textContent = value;
+    }
+
+    async function loadConfig() {
+    try {
+        switchConfigTab('llm');
+
+        await runWithLoading('Конфиг', 'Загрузка настроек…', async () => {
+        const res = await fetch(api('/config'), { headers: headers() });
+        if (!res.ok) throw new Error('Failed to load config');
+        
+        currentConfig = await res.json();
+        
+        Object.entries(currentConfig).forEach(([key, val]) => {
+        const input = document.getElementById(`cfg-${key}`);
+        if (!input) return;
+        
+        if (input.type === 'checkbox') {
+            input.checked = val;
+        } else if (input.type === 'range' || input.type === 'number') {
+            input.value = val;
+            if (input.type === 'range') {
+            updateSlider(key, val);
+            }
+        } else if (input.tagName === 'SELECT') {
+            input.value = val;
+        }
+      });
+        });
+        
+    } catch (e) {
+        console.error('Ошибка загрузки конфига:', e);
+        alert('❌ Не удалось загрузить конфигурацию');
+      }
+    }
+
+    function getConfigFromForm() {
+        const cfg = {};
+        
+        // Числовые и строковые поля
+        ['temperature', 'top_p', 'max_tokens', 'frequency_penalty', 'presence_penalty',
+        'retrieval_k', 'retrieval_score_threshold', 'rerank_top_n', 'rerank_score_threshold',
+        'chunk_size', 'chunk_overlap', 'max_history_messages', 'neighbor_chunks']
+            .forEach(key => {
+            const input = document.getElementById(`cfg-${key}`);
+            if (input) {
+                const val = input.type === 'number' || key.includes('penalty') || key.includes('threshold') || key === 'temperature' || key === 'top_p'
+                ? parseFloat(input.value)
+                : input.type === 'range' && (key === 'temperature' || key === 'top_p')
+                    ? parseFloat(input.value)
+                    : parseInt(input.value) || input.value;
+                cfg[key] = val;
+            }
+            });
+        
+        // Чекбоксы
+        ['enable_reranking', 'enable_filtering'].forEach(key => {
+            const input = document.getElementById(`cfg-${key}`);
+            if (input) cfg[key] = input.checked;
+        });
+        
+        return cfg;
+    }
+
+    async function saveConfig() {
+        const cfg = getConfigFromForm();
+        
+        try {
+            await runWithLoading('Конфиг', 'Применение…', async () => {
+            const res = await fetch(api('/config'), {
+            method: 'POST',
+            headers: headers(),
+            body: JSON.stringify(cfg)
+            });
+            
+            if (res.ok) {
+            const data = await res.json();
+            alert('✅ Конфигурация применена!');
+            currentConfig = data.config;
+            } else {
+            const err = await res.json();
+            alert(`❌ Ошибка: ${err.detail || JSON.stringify(err)}`);
+            }
+            });
+        } catch (e) {
+            alert('❌ Ошибка соединения при сохранении конфига');
+            console.error(e);
+        }
+    }
+
+    async function resetConfig() {
+    if (!confirm('⚠️ Сбросить все настройки к значениям по умолчанию?')) return;
+    
+    try {
+        await runWithLoading('Конфиг', 'Сброс…', async () => {
+        const res = await fetch(api('/config/reset'), {
+        method: 'POST',
+        headers: headers()
+        });
+        
+        if (res.ok) {
+        alert('✅ Конфигурация сброшена');
+        await loadConfig();
+        }
+        });
+    } catch (e) {
+        alert('❌ Ошибка при сбросе конфига');
+    }
+    }
+
+    function applyPreset(presetName) {
+    const presets = {
+        precise: {
+        temperature: 0.1, top_p: 0.9, max_tokens: 1024,
+        retrieval_k: 20, retrieval_score_threshold: 0.7,
+        rerank_top_n: 3, rerank_score_threshold: 0.3,
+        enable_reranking: true, enable_filtering: true
+        },
+        creative: {
+        temperature: 0.8, top_p: 0.99, max_tokens: 4096,
+        retrieval_k: 60, retrieval_score_threshold: 0.2,
+        rerank_top_n: 10, rerank_score_threshold: 0,
+        enable_reranking: true, enable_filtering: false
+        },
+        fast: {
+        temperature: 0.3, top_p: 0.95, max_tokens: 2048,
+        retrieval_k: 15, retrieval_score_threshold: 0,
+        rerank_top_n: 5, rerank_score_threshold: 0,
+        enable_reranking: false, enable_filtering: true
+        },
+        balanced: {
+        temperature: 0.3, top_p: 0.95, max_tokens: 2048,
+        retrieval_k: 40, retrieval_score_threshold: 0.5,
+        rerank_top_n: 6, rerank_score_threshold: 0.1,
+        enable_reranking: true, enable_filtering: true
+        }
+    };
+    
+    const preset = presets[presetName];
+    if (!preset) return;
+    
+    // Применяем значения к форме
+    Object.entries(preset).forEach(([key, val]) => {
+        const input = document.getElementById(`cfg-${key}`);
+        if (!input) return;
+        
+        if (input.type === 'checkbox') {
+        input.checked = val;
+        } else {
+        input.value = val;
+        if (input.type === 'range') updateSlider(key, val);
+        }
+    });
+    
+    // Визуальный фидбек
+    const btn = event.target;
+    const original = btn.innerHTML;
+    btn.innerHTML = '<i class="fa-solid fa-check"></i> Применено!';
+    btn.classList.add('bg-emerald-600/40');
+    setTimeout(() => {
+        btn.innerHTML = original;
+        btn.classList.remove('bg-emerald-600/40');
+    }, 1500);
+    }
+
+  // Автозагрузка конфига при открытии вкладки
+  function showSection(name) {
+    document.querySelectorAll('.section').forEach(s => s.classList.add('hidden'));
+    const section = document.getElementById(name + 'Section');
+    if (section) section.classList.remove('hidden');
+
+    document.querySelectorAll('.nav-main-btn').forEach(b => {
+      b.classList.remove('bg-zinc-800', 'ring-1', 'ring-violet-500/30', 'text-white');
+    });
+    const navBtn = document.querySelector('.nav-main-btn[data-nav="' + name + '"]');
+    if (navBtn) {
+      navBtn.classList.add('bg-zinc-800', 'ring-1', 'ring-violet-500/30', 'text-white');
+    }
+
+    if (name === 'prompt') loadPrompt();
+    if (name === 'rag') {
+      switchRagTab('add');
+      refreshPendingQaBadge();
+    }
+    if (name === 'config') loadConfig();
+    if (name === 'logs') {
+      const kf = document.getElementById('logsKindFilter');
+      const ps = document.getElementById('logsPageSize');
+      if (kf) kf.value = logsState.kind;
+      if (ps) ps.value = String(logsState.limit);
+      loadLogs({ useModal: true });
+    }
+    if (name === 'users') loadPanelUsers();
+    if (name === 'api') {
+      updateApiKeysVisibility();
+      switchApiTab('keys');
+    }
+  }
+
+  // ================== INIT UI ==================
+
+  async function checkAuth() {
+    try {
+      if (!PANEL_JWT && !API_KEY) {
+        sessionKeyId = null;
+        isAdminSession = false;
+        return 'missing';
+      }
+      const res = await fetch(api('/auth/check'), { headers: headers() });
+      if (res.status === 401 || res.status === 403) {
+        sessionKeyId = null;
+        isAdminSession = false;
+        return 'invalid';
+      }
+      if (!res.ok) {
+        return 'unknown';
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!data.ok) {
+        sessionKeyId = null;
+        isAdminSession = false;
+        return 'invalid';
+      }
+      isAdminSession = data.is_admin === true;
+      sessionKeyId = data.key_id || null;
+      updateAdminNavVisibility();
+      return 'valid';
+    } catch {
+      return 'unknown';
+    }
+  }
+
+  async function login() {
+    const loginEl = document.getElementById('authLogin');
+    const passEl = document.getElementById('authPassword');
+    const u = (loginEl && loginEl.value.trim()) || '';
+    const p = (passEl && passEl.value) || '';
+    if (!u || !p) return alert('Введите логин и пароль');
+
+    const loginBtn = document.getElementById('loginBtn');
+    try {
+      await runWithLoading('Вход', 'Проверка…', async () => {
+        const res = await fetch(api('/auth/login'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ login: u, password: p }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || 'bad');
+        }
+        PANEL_JWT = data.token || '';
+        if (!PANEL_JWT) throw new Error('no token');
+        localStorage.setItem('ragPanelJwt', PANEL_JWT);
+        API_KEY = '';
+        localStorage.removeItem('ragApiKey');
+        isAdminSession = data.is_admin === true;
+        updateAdminNavVisibility();
+        if (passEl) passEl.value = '';
+        document.getElementById('authScreen').classList.add('hidden');
+        await initApp();
+      }, loginBtn);
+    } catch (e) {
+      alert('❌ Неверный логин или пароль');
+    }
+  }
+
+  // ================== ЗАПУСК ==================
+  async function initApp() {
+    showLoadingModal('Панель', 'Инициализация…');
+    try {
+    await refreshRagDatabasesFromServer();
+    await loadChatsFromServer();
+    await loadRagDocuments();
+    setupRagFilter();
+    if (sessions.length > 0) {
+        await loadChat(sessions[0].id);
+    } else {
+        await newChat();
+    }
+
+    showSection('chat');
+    updateAdminNavVisibility();
+    startAuthPoll();
+    refreshPendingQaBadge();
+    } finally {
+    hideLoadingModal();
+    }
+    }
+
+    document.getElementById('ragDbSelect').addEventListener('change', function () {
+      localStorage.setItem(RAG_DB_STORAGE_KEY, this.value);
+      const ragSec = document.getElementById('ragSection');
+      if (ragSec && !ragSec.classList.contains('hidden')) {
+        ragOffset = null;
+        ragHistory = [];
+        ragPage = 1;
+        loadRagDocuments();
+      }
+    });
+    document.getElementById('ragDbManageBtn').addEventListener('click', openRagDbModal);
+    document.getElementById('ragDbModalClose').addEventListener('click', closeRagDbModal);
+    document.getElementById('ragDbAddBtn').addEventListener('click', addRagDatabase);
+    document.getElementById('ragDbModal').addEventListener('click', (e) => {
+      if (e.target.id === 'ragDbModal') closeRagDbModal();
+    });
+    document.getElementById('question').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChat();
+      }
+    });
+
+    initTheme();
+
+    // Автозапуск
+    (async () => {
+    const authState = await checkAuth();
+    if (authState === 'missing' || authState === 'invalid') {
+        document.getElementById('authScreen').classList.remove('hidden');
+    } else {
+        initApp();
+    }
+    })();
+</script>
+</body>
+</html>
