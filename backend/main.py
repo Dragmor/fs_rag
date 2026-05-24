@@ -1,17 +1,3 @@
-# 🚀 PRODUCTION-READY RAG CHATBOT API
-# FastAPI + LangChain + DeepSeek + Qdrant
-# Includes:
-# - Conversational RAG (history-aware)
-# - Mongo pagination + sync endpoints
-# - Advanced filtering
-# - Reranking
-# - Auth (API Key)
-# - Prompt override
-# - Logs
-# - Config management
-
-# 🚀 FULL PRODUCTION RAG API (ALL ROUTES RESTORED + FIXED)
-
 import os
 import re
 import json
